@@ -75,7 +75,7 @@ A Tool can also tell Dormouse things while it runs, by printing short escape seq
 | `@dor-tools/scaffold` | [`scaffold/`](scaffold/README.md) | Helpers for building a Tool on `api`: the loopback server under a capability URL, the save relay, the page's theme. Depends only on `api`. |
 | `@dor-tools/suite` | [`suite/`](suite/README.md) | The file, code, and folder Tools that Dormouse bundles as `builtin:file`, `builtin:code`, and `builtin:folder`, built on `scaffold`. |
 
-Each builds on the one above it. None is published to npm yet.
+Each builds on the one above it, and each is published to npm under `@dor-tools`. They are at 0.x: the protocol and the APIs may change before 1.0.
 
 ## Build
 

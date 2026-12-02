@@ -1,6 +1,6 @@
 # @dor-tools/api
 
-The Dor Tool integration protocol, for Tools and for the hosts that run them. MIT-licensed, with no runtime dependencies. It is private until the protocol reaches 1.0, and its API may change before then.
+The Dor Tool integration protocol, for Tools and for the hosts that run them. MIT-licensed, with no runtime dependencies. It is at 0.x, and its API may change before 1.0.
 
 - `@dor-tools/api/osc`: OSC 367. A Tool writes `serveSequence({ port, path })` once it listens, each one replacing the last whole, and `stateSequence({ dirty })` on every change. A host reads both with `parseToolAnnounce` / `parseToolState`.
 - Opening: `openSequence({ path, place, trusted, fragment })` asks the host to show a file in its preview pane (`place: 'preview'`), in the Tool's own pane, interrupting the Tool (`'self'`), or in another pane (`'new'`, the default). `trusted: true` says the user picked this exact file in the Tool's page, so the host does not ask before opening it as a page that runs its own script; a path from content, such as a document's link, leaves it out. A host reads it with `parseToolOpen`.
