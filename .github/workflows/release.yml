@@ -1,0 +1,156 @@
+name: release
+
+# Stages the three packages on npm when a commit on `main` carries a version npm
+# does not have yet. Staging needs no 2FA and a staged package is not public: a
+# maintainer approves each one on npmjs.com or with `npm stage approve`, which
+# does need 2FA (RELEASING.md). This workflow never publishes, and its trusted
+# publisher on npm must not allow `npm publish`; a stolen workflow can then
+# stage a version but cannot make it public.
+#
+# The file name is load-bearing: npm's trusted publisher for each package names
+# `release.yml` and the `publish` environment, and rejects a token minted by
+# any other workflow or environment.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Each job declares what it needs; nothing is granted at the top.
+permissions: {}
+
+# One release at a time, and never cancel one that is mid-stage.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # checkout
+    outputs:
+      stage: ${{ steps.versions.outputs.stage }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A package is staged when its version is not on npm. A version that is
+      # staged but not yet approved reads as unpublished here; staging it again
+      # fails loudly rather than replacing it.
+      - name: Find versions npm does not have
+        id: versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          versions=()
+          missing=()
+          # In dependency order: scaffold depends on api, suite on both.
+          for dir in api scaffold suite; do
+            name=$(jq -r .name "$dir/package.json")
+            version=$(jq -r .version "$dir/package.json")
+            versions+=("$version")
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+              "https://registry.npmjs.org/${name/\//%2F}/$version")
+            case "$code" in
+              200) echo "$name@$version is on npm" ;;
+              404) echo "$name@$version is not on npm"; missing+=("$dir") ;;
+              *) echo "::error::npm answered HTTP $code for $name@$version"; exit 1 ;;
+            esac
+          done
+          if [ "$(printf '%s\n' "${versions[@]}" | sort -u | wc -l)" -ne 1 ]; then
+            echo "::error::The packages must share one version, found: ${versions[*]}"
+            exit 1
+          fi
+          echo "stage=${missing[*]:-}" >> "$GITHUB_OUTPUT"
+
+  stage:
+    name: stage
+    needs: plan
+    if: needs.plan.outputs.stage != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The npm trusted publisher names this environment. It admits only `main`.
+    environment:
+      name: publish
+    permissions:
+      contents: read # checkout
+      id-token: write # the OIDC token npm exchanges for a stage-only credential
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # npm refuses to run in this repository on any Node but the pinned one.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          registry-url: https://registry.npmjs.org
+
+      # Staging needs npm 11.15 or newer; trusted publishing needs 11.5.1. Node's
+      # bundled npm may be older, so install a pinned one only when it is.
+      - name: Use an npm that can stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          need=11.15.0
+          have=$(npm --version)
+          echo "runner npm: $have"
+          if [ "$(printf '%s\n%s\n' "$need" "$have" | sort -V | head -1)" != "$need" ]; then
+            npm install --global npm@11.19.1
+            echo "using npm $(npm --version)"
+          fi
+
+      - run: pnpm install --frozen-lockfile
+
+      # What is staged passed the tests on this runner, in this job.
+      - run: pnpm test
+
+      # pnpm packs, because it writes each `workspace:*` dependency as the
+      # version it names; npm then stages that archive unchanged.
+      - name: Pack and stage the packages
+        shell: bash
+        env:
+          STAGE: ${{ needs.plan.outputs.stage }}
+        run: |
+          set -uo pipefail
+          failed=0
+          mkdir -p "$RUNNER_TEMP/packed"
+          {
+            echo "## Staged for approval"
+            echo
+            echo "Commit \`$GITHUB_SHA\`. Nothing is public until each package is approved with 2FA."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for dir in $STAGE; do
+            name=$(jq -r .name "$dir/package.json")
+            version=$(jq -r .version "$dir/package.json")
+            archive="$RUNNER_TEMP/packed/$(echo "$name" | sed 's/^@//; s#/#-#')-$version.tgz"
+            echo "::group::stage $name@$version"
+            if (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/packed") &&
+              npm stage publish "$archive" --access public; then
+              echo "- staged \`$name@$version\`" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Could not stage $name@$version"
+              echo "- **failed** to stage \`$name@$version\`" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          {
+            echo
+            echo "Approve in the order listed (RELEASING.md):"
+            echo
+            echo '```sh'
+            echo 'npm stage list'
+            echo 'npm stage download <stage-id>   # inspect'
+            echo 'npm stage approve <stage-id>    # asks for 2FA'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
