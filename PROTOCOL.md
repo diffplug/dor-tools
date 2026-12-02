@@ -19,19 +19,12 @@ The two sides talk over four channels. Only the save request is answered:
 
 ```mermaid
 flowchart LR
-  subgraph tool [Tool, one command]
-    command[command in the terminal]
-    server[its server on a loopback port]
-  end
-  subgraph host [Host]
-    terminal[terminal]
-    view[page view]
-    prompt[unsaved changes prompt]
-  end
-  command -- "OSC 367: serve, state, open, dehydrate" --> terminal
-  view -- "GET the page, first URL carries rehydrate" --> server
-  prompt -- "POST: save now" --> server
-  terminal -- "interrupt: stop now" --> command
+  tool["Tool: a command and its server"]
+  host["Host: a terminal and a page view"]
+  tool -- "OSC 367: serve, state, open, dehydrate" --> host
+  host -- "GET the page, first URL carries rehydrate" --> tool
+  host -- "POST: save now" --> tool
+  host -- "interrupt: stop now" --> tool
 ```
 
 ## What a host must do
@@ -43,7 +36,7 @@ A Tool never asks what its host supports. It sends the messages it has a use for
 | `serve` with a `port` | shows the page, once it has checked that the port is the Tool's |
 | `state`, and a `save` path | marks the pane unsaved, asks before closing it, and can ask the Tool to save |
 | `open` | opens the named file in a pane other than the Tool's |
-| `open` with `place: "self"` | interrupts the Tool and puts the target in its pane with the target, keeps a history, and offers Back and Forward once there is one |
+| `open` with `place: "self"` | interrupts the Tool and puts the target in its pane, keeps a history, and offers Back and Forward once there is one |
 | `open` without `trusted: true` | asks the user before opening a file that would run script of its own |
 | `open` with a `fragment` | hands the fragment to the run it starts for the target |
 | `dehydrate`, on the host's interrupt | hands that state to the run it starts in the Tool's place |
