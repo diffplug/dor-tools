@@ -10,4 +10,4 @@ pnpm --filter @dor-tools/site test      # builds, then checks the output
 pnpm --filter @dor-tools/site preview   # serves site/dist at http://127.0.0.1:8080/
 ```
 
-`preview` is a one-line Node server in `package.json`, with no dependency. `.github/workflows/site.yml` deploys `site/dist` to GitHub Pages on a push to `main`.
+`preview` is a one-line Node server in `package.json`, with no dependency. Cloudflare Pages builds and serves it: every push to `main` deploys, and every pull request gets a preview. Its build command is `pnpm --filter @dor-tools/site build` and its output directory is `site/dist`.

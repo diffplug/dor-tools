@@ -29,8 +29,19 @@ for (const doc of docs) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, 'index.html'), pageHtml(doc, docs[0].title.text));
 }
+// Cloudflare Pages answers an unknown path with a top-level 404.html and status
+// 404. Without one it treats the site as a single-page app and serves the home
+// page, with status 200, for every path.
+const notFound = {
+  page: { url: '/404.html', source: 'site/build.mjs' },
+  title: { id: 'not-found', text: 'Page not found', html: 'Page not found' },
+  body: '<p>Nothing is published at this address. <a href="/">Go to the home page.</a></p>\n',
+  toc: [],
+  diagrams: false,
+  description: 'Page not found',
+};
+writeFileSync(path.join(out, '404.html'), pageHtml(notFound, docs[0].title.text));
 copyFileSync(path.join(here, 'src', 'style.css'), path.join(out, 'style.css'));
-writeFileSync(path.join(out, 'CNAME'), 'dor.tools\n');
 
 // Mermaid loads each diagram type on demand; splitting keeps those as chunks,
 // so a page fetches only the types it draws.

@@ -24,7 +24,7 @@ test('builds every page, titled by its Markdown title', () => {
     assert.match(html, new RegExp(`<title>${title}( · Dor Tools)?</title>`), url);
     assert.equal(html.match(/<h1\b/g).length, 1, `${url} has one h1`);
   }
-  assert.equal(readFileSync(path.join(dist, 'CNAME'), 'utf8').trim(), 'dor.tools');
+  assert.match(readFileSync(path.join(dist, '404.html'), 'utf8'), /<title>Page not found · Dor Tools<\/title>/);
 });
 
 test('every internal link and fragment lands on something in dist', () => {
