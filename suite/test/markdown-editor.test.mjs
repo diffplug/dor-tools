@@ -229,7 +229,7 @@ test('navigation emits a resolved open request without granting the destination 
   assert.equal(opened.at(-1).place, 'new');
   // An absolute path opens as written, wherever it is: a relative one may reach anywhere with `..` too.
   assert.equal((await open('/absolute%20doc.md#x')).status, 200);
-  assert.deepEqual(opened.at(-1), { path: resolve('/absolute doc.md'), place: 'self', fragment: 'x' });
+  assert.deepEqual(opened.at(-1), { path: resolve(docs, '/absolute doc.md'), place: 'self', fragment: 'x' });
   // A drive path names nothing on POSIX; it never resolves as a relative one.
   if (process.platform !== 'win32') assert.match((await open('C:/docs/a.md')).body.toString(), /Not a path on this computer/);
   for (const href of ['//host/absolute.md', 'file:///absolute.md', 'https://example.test', 'bad%00.md']) assert.equal((await open(href)).status, 400);

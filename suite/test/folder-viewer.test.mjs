@@ -210,11 +210,13 @@ test('a symlink to a share lists as other, and is never followed to list, open, 
 
 test('flags entries its .gitignore ignores, a directory-only pattern only on a directory', async () => {
   // A tracked file is flagged too: git's index is never read. Nothing re-includes a file under an ignored directory.
-  await files({ '.git': null, '.gitignore': 'build/\ndist/\n*.log\n', build: null, 'build/out.js': '', 'build/.gitignore': '!out.js\n', dist: 'a file, not a dir', 'a.log': '', 'kept.log': '', 'keep.txt': '', ':(glob)b.log': '' });
+  // A name that reads as a git pathspec is matched literally. Windows allows no colon in a name.
+  const magic = process.platform === 'win32' ? [] : [':(glob)b.log'];
+  await files({ '.git': null, '.gitignore': 'build/\ndist/\n*.log\n', build: null, 'build/out.js': '', 'build/.gitignore': '!out.js\n', dist: 'a file, not a dir', 'a.log': '', 'kept.log': '', 'keep.txt': '', ...Object.fromEntries(magic.map(name => [name, ''])) });
   const viewer = await start();
   assert.deepEqual((await list(viewer)).entries, [
     entry('.git', 'dir'), entry('build', 'dir', true),
-    entry('.gitignore', 'file'), entry(':(glob)b.log', 'file', true), entry('a.log', 'file', true), entry('dist', 'file'), entry('keep.txt', 'file'), entry('kept.log', 'file', true),
+    entry('.gitignore', 'file'), ...magic.map(name => entry(name, 'file', true)), entry('a.log', 'file', true), entry('dist', 'file'), entry('keep.txt', 'file'), entry('kept.log', 'file', true),
   ]);
   assert.deepEqual((await list(viewer, 'build')).entries, [entry('.gitignore', 'file', true), entry('out.js', 'file', true)]);
 });

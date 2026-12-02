@@ -44,6 +44,8 @@ for (const [kind, name, make] of [
     try {
       assert.ok(output().startsWith(`\x1b]2;${name}\x07`));
       assert.equal((await fetch(`http://127.0.0.1:${serve.port}${serve.path}`)).status, 200);
+      // One Windows process cannot send another SIGINT; `kill` ends it outright.
+      if (process.platform === 'win32') return;
       child.kill('SIGINT');
       assert.deepEqual(await Promise.race([exited, delay(5_000, 'still running', { ref: false })]), [0, null]);
     } finally { child.kill(); }
