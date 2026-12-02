@@ -55,14 +55,13 @@ const unlink = (html) => html.replace(/<\/?a\b[^>]*>/g, '');
 function tocHtml(headings) {
   if (!headings.length) return '';
   const top = Math.min(...headings.map((h) => h.level));
-  let html = '<nav class="toc" aria-label="On this page">\n<p class="toc-title" aria-hidden="true">On this page</p>\n<ol>';
+  let items = '';
   let depth = top;
   headings.forEach((h, i) => {
-    for (; depth < h.level; depth++) html += '<ol>';
-    for (; depth > h.level; depth--) html += '</li></ol>';
-    if (i > 0 && depth === h.level && !html.endsWith('<ol>')) html += '</li>';
-    html += `<li><a href="#${h.id}">${unlink(h.html)}</a>`;
+    if (h.level > depth) items += '<ol>'.repeat(h.level - depth);
+    else if (i) items += `</li>${'</ol></li>'.repeat(depth - h.level)}`;
+    depth = h.level;
+    items += `<li><a href="#${h.id}">${unlink(h.html)}</a>`;
   });
-  for (; depth > top; depth--) html += '</li></ol>';
-  return `${html}</li></ol>\n</nav>\n`;
+  return `<nav class="toc" aria-label="On this page">\n<p class="toc-title" aria-hidden="true">On this page</p>\n<ol>${items}</li>${'</ol></li>'.repeat(depth - top)}</ol>\n</nav>\n`;
 }

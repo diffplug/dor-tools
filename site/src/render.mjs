@@ -74,55 +74,43 @@ function renderDoc(root, page) {
   });
   if (!title) throw new Error(`${page.source}: no top-level # title`);
 
-  let diagrams = 0;
   body = body
-    .replace(/<table>/g, '<div class="scroll"><table>')
-    .replace(/<\/table>/g, '</table></div>')
-    .replace(/<pre><code class="language-mermaid">[\s\S]*?<\/code><\/pre>/g, (pre) => {
-      diagrams++;
-      return `<figure class="diagram">${pre}</figure>`;
-    });
+    .replaceAll('<table>', '<div class="scroll"><table>')
+    .replaceAll('</table>', '</table></div>')
+    .replace(/<pre><code class="language-mermaid">[\s\S]*?<\/code><\/pre>/g, '<figure class="diagram">$&</figure>');
+  const diagrams = body.includes('<figure class="diagram">');
 
   const words = textOf(body).split(/\s+/).filter(Boolean).length;
   const toc = words >= TOC_MIN_WORDS ? headings.filter((h) => h.level <= 3) : [];
   const lead = body.replace(/<blockquote>[\s\S]*?<\/blockquote>/g, '').match(/<p>([\s\S]*?)<\/p>/);
   const description = lead ? textOf(lead[1]).replace(/\s+/g, ' ') : title.text;
-  ids.add(title.id);
   return { page, title, body, ids, toc, diagrams, description };
 }
 
 function resolveLinks(root, doc, bySource, errors) {
   const fail = (href, why) => errors.push(`${doc.page.source}: (${href}) ${why}`);
-  return doc.body
-    .replace(/<img src="([^"]*)"/g, (match, raw) => {
-      if (!isAbsoluteUrl(decode(raw))) fail(decode(raw), 'is a local image, which the site does not publish');
-      return match;
-    })
-    .replace(/<a href="([^"]*)"/g, (match, raw) => {
-      const href = decode(raw);
-      if (isAbsoluteUrl(href)) return match;
-      const hash = href.indexOf('#');
-      const target = hash < 0 ? href : href.slice(0, hash);
-      const fragment = hash < 0 ? '' : href.slice(hash);
-      let url;
-      let targetDoc = doc;
-      if (target) {
-        const file = path.posix.normalize(
-          target.startsWith('/') ? decodeURIComponent(target).slice(1) : path.posix.join(path.posix.dirname(doc.page.source), decodeURIComponent(target)),
-        ).replace(/\/$/, '');
-        if (file === '..' || file.startsWith('../') || !existsSync(path.join(root, file))) {
-          fail(href, 'names no file in the repository');
-          return match;
-        }
-        const isDir = statSync(path.join(root, file)).isDirectory();
-        targetDoc = bySource.get(isDir ? path.posix.join(file, 'README.md') : file);
-        url = targetDoc ? targetDoc.page.url : file === '.' ? REPO : `${REPO}/${isDir ? 'tree' : 'blob'}/main/${encodeURI(file)}`;
+  // micromark keeps only http(s) image sources, and the CSP loads no remote image.
+  for (const [, src] of doc.body.matchAll(/<img src="([^"]*)"/g)) fail(decode(src), 'is an image, which the site cannot show');
+  return doc.body.replace(/<a href="([^"]*)"/g, (match, raw) => {
+    const href = decode(raw);
+    if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) return match;
+    const [, target, fragment] = /^([^#]*)(.*)/s.exec(href);
+    let url = '';
+    let targetDoc = doc;
+    if (target) {
+      // GitHub resolves a link starting with `/` from the repository root.
+      const file = path.posix.join(target.startsWith('/') ? '.' : path.posix.dirname(doc.page.source), decodeURIComponent(target));
+      if (file.split('/')[0] === '..' || !existsSync(path.join(root, file))) {
+        fail(href, 'names no file in the repository');
+        return match;
       }
-      if (targetDoc && fragment.length > 1 && !targetDoc.ids.has(decodeURIComponent(fragment.slice(1)))) {
-        fail(href, `names no heading in ${targetDoc.page.source}`);
-      }
-      return url === undefined ? match : `<a href="${escapeHtml(url + fragment)}"`;
-    });
+      const isDir = statSync(path.join(root, file)).isDirectory();
+      targetDoc = bySource.get(isDir ? path.posix.join(file, 'README.md') : file);
+      url = targetDoc ? targetDoc.page.url : `${REPO}/${isDir ? 'tree' : 'blob'}/main/${encodeURI(file)}`;
+    }
+    if (targetDoc && fragment.length > 1 && !targetDoc.ids.has(decodeURIComponent(fragment.slice(1)))) {
+      fail(href, `names no heading in ${targetDoc.page.source}`);
+    }
+    return `<a href="${escapeHtml(url + fragment)}"`;
+  });
 }
-
-const isAbsoluteUrl = (href) => /^[a-z][a-z0-9+.-]*:|^\/\//i.test(href);

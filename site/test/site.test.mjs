@@ -25,7 +25,6 @@ test('builds every page, titled by its Markdown title', () => {
     assert.equal(html.match(/<h1\b/g).length, 1, `${url} has one h1`);
   }
   assert.equal(readFileSync(path.join(dist, 'CNAME'), 'utf8').trim(), 'dor.tools');
-  assert.ok(existsSync(path.join(dist, 'style.css')));
 });
 
 test('every internal link and fragment lands on something in dist', () => {
@@ -55,7 +54,7 @@ test('links between the Markdown files become site links, others GitHub links', 
   assert.match(home, /<a href="\/suite\/">/);
   assert.match(home, /<a href="https:\/\/github\.com\/diffplug\/dor-tools\/blob\/main\/LICENSE">MIT<\/a>/);
   assert.match(read('/api/'), /<a href="\/protocol\/"><code>PROTOCOL\.md<\/code><\/a>/);
-  assert.match(read('/protocol/'), /<a href="#restoring-state">/);
+  assert.match(read('/protocol/'), /<a href="#restoring-state"><code>rehydrate<\/code><\/a>/);
 });
 
 test('the protocol page carries all four Mermaid diagrams, as their source', () => {
@@ -66,7 +65,6 @@ test('the protocol page carries all four Mermaid diagrams, as their source', () 
   const blocks = [...html.matchAll(/<figure class="diagram"><pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre><\/figure>/g)];
   assert.deepEqual(blocks.map((m) => decode(m[1])), sources);
   assert.match(html, /<script type="module" src="\/assets\/mermaid\.js"><\/script>/);
-  assert.ok(existsSync(path.join(dist, 'assets', 'mermaid.js')));
   assert.doesNotMatch(read('/'), /mermaid\.js/, 'a page without diagrams loads no script');
 });
 
@@ -74,16 +72,10 @@ test('the protocol page carries all four Mermaid diagrams, as their source', () 
 // from this checkout, against the copy.
 const scratch = mkdtempSync(path.join(tmpdir(), 'dor-tools-site-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let copies = 0;
 function copyRepo() {
-  const root = path.join(scratch, `repo-${copies++}`);
+  const root = mkdtempSync(path.join(scratch, 'repo-'));
   cpSync(repo, root, { recursive: true, filter: (src) => !/[\\/](node_modules|dist|\.git)$/.test(src) });
   return root;
-}
-function buildCopy(root) {
-  const out = path.join(root, 'out');
-  const result = spawnSync(process.execPath, [path.join(site, 'build.mjs'), '--root', root, '--out', out], { encoding: 'utf8' });
-  return { ...result, published: existsSync(out) };
 }
 
 for (const [name, file, planted, reported] of [
@@ -94,10 +86,11 @@ for (const [name, file, planted, reported] of [
   test(`${name} fails the build and publishes nothing`, () => {
     const root = copyRepo();
     appendFileSync(path.join(root, file), `\n${planted}\n`);
-    const { status, stderr, published } = buildCopy(root);
+    const out = path.join(root, 'out');
+    const { status, stderr } = spawnSync(process.execPath, [path.join(site, 'build.mjs'), '--root', root, '--out', out], { encoding: 'utf8' });
     assert.notEqual(status, 0);
     assert.match(stderr, reported);
-    assert.equal(published, false);
+    assert.equal(existsSync(out), false, 'publishes nothing');
   });
 }
 

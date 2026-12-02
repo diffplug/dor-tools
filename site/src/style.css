@@ -55,10 +55,13 @@ a:hover { text-decoration-thickness: 2px; }
 
 /* Header and footer */
 
-.bar {
+.bar, .layout {
   max-width: 72rem;
   margin: 0 auto;
   padding: 0 var(--gutter);
+}
+
+.bar {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -93,9 +96,6 @@ footer.site a { color: inherit; }
    contents move to a column at the right. */
 
 .layout {
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: 0 var(--gutter);
   display: grid;
   grid-template-columns: minmax(0, var(--measure));
   grid-template-areas: "title" "toc" "body";
@@ -165,14 +165,13 @@ footer.site a { color: inherit; }
 .prose p, .prose li, .prose blockquote { overflow-wrap: break-word; }
 .prose p, .prose ul, .prose ol, .prose blockquote, .prose figure, .prose pre, .prose .scroll { margin: 0 0 1.15rem; }
 
-.prose h2, .prose h3, .prose h4 { line-height: 1.25; letter-spacing: -0.015em; scroll-margin-top: 1rem; }
+.prose h2, .prose h3 { line-height: 1.25; letter-spacing: -0.015em; scroll-margin-top: 1rem; }
 .prose h2 { font-size: 1.5rem; font-weight: 700; margin: 3rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid var(--faint); }
 .prose h3 { font-size: 1.1875rem; font-weight: 650; margin: 2.25rem 0 0.75rem; }
-.prose h4 { font-size: 1rem; font-weight: 650; margin: 1.75rem 0 0.5rem; }
 
 .anchor { margin-left: 0.4em; color: var(--muted); text-decoration: none; opacity: 0; }
 .anchor::before { content: "#"; }
-:is(h2, h3, h4):hover .anchor, .anchor:focus-visible { opacity: 1; }
+:hover > .anchor, .anchor:focus-visible { opacity: 1; }
 
 .prose ul, .prose ol { padding-left: 1.4rem; }
 .prose li + li { margin-top: 0.35rem; }

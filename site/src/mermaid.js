@@ -13,12 +13,13 @@ function themeVariables() {
   const token = (name) => style.getPropertyValue(`--${name}`).trim();
   const [bg, fg, muted, border, surface, accent, accentSoft] =
     ['bg', 'fg', 'muted', 'border', 'surface', 'accent', 'accent-soft'].map(token);
+  // Mermaid's base theme derives the rest (text, actors, signals, loop labels)
+  // from these.
   return {
     darkMode: dark.matches,
     fontFamily: token('sans'),
     fontSize: '15px',
     background: bg,
-    textColor: fg,
     lineColor: muted,
     primaryColor: surface,
     primaryTextColor: fg,
@@ -29,16 +30,6 @@ function themeVariables() {
     clusterBorder: border,
     titleColor: fg,
     edgeLabelBackground: bg,
-    actorBkg: surface,
-    actorBorder: border,
-    actorTextColor: fg,
-    actorLineColor: border,
-    signalColor: fg,
-    signalTextColor: fg,
-    labelBoxBkgColor: surface,
-    labelBoxBorderColor: border,
-    labelTextColor: fg,
-    loopTextColor: fg,
     noteBkgColor: accentSoft,
     noteBorderColor: accent,
     noteTextColor: fg,

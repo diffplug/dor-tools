@@ -34,18 +34,13 @@ writeFileSync(path.join(out, 'CNAME'), 'dor.tools\n');
 
 // Mermaid loads each diagram type on demand; splitting keeps those as chunks,
 // so a page fetches only the types it draws.
-const { metafile } = await build({
+await build({
   entryPoints: [path.join(here, 'src', 'mermaid.js')],
   outdir: path.join(out, 'assets'),
-  entryNames: '[name]',
-  chunkNames: 'chunks/[name]-[hash]',
   bundle: true,
   splitting: true,
   format: 'esm',
   minify: true,
   target: 'es2022',
-  metafile: true,
-  logLevel: 'warning',
 });
-const bytes = Object.values(metafile.outputs).reduce((sum, o) => sum + o.bytes, 0);
-console.log(`site: ${docs.length} pages, assets ${(bytes / 1024).toFixed(0)} KiB, in ${path.relative(process.cwd(), out) || '.'}`);
+console.log(`site: ${docs.length} pages in ${out}`);
