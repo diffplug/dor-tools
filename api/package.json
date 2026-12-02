@@ -1,9 +1,14 @@
 {
   "name": "@dor-tools/api",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The Dor Tool integration protocol: OSC 367 announcements, for Tools and the hosts that run them.",
   "license": "MIT",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/diffplug/dor-tools.git",
+    "directory": "api"
+  },
+  "homepage": "https://dor.tools",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -19,9 +24,13 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "pnpm run build && node --test test/*.test.mjs"
+    "test": "pnpm run build && node --test test/*.test.mjs",
+    "prepack": "pnpm run build"
   },
   "devDependencies": {
     "typescript": "^7.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

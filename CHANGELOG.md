@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-02
+
+The first release to npm, as `@dor-tools/api`, `@dor-tools/scaffold`, and `@dor-tools/suite`.
+
 This repository holds `api` (the OSC 367 Tool protocol), `scaffold` (helpers for building a Tool), and `suite` (the file, code, and folder Tools). It was split from the Dormouse repository, with its history, on 2026-12-02; references such as `diffplug/dormouse#1987` in older commits point there.
 
 - Add `scaffold` (`@dor-tools/scaffold`): the capability server, save relay, and page theme every Tool needs, moved out of `suite` under Tool-neutral names.

@@ -1,0 +1,51 @@
+name: Publish
+
+# Publishes the three packages to npm at the versions their manifests carry.
+# Started by hand. With `dry_run` it packs and shows what would be published,
+# and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Pack and list the files, publish nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A release is cut from main, never from a branch.
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      # For the provenance attestation npm records with each package.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and test
+        run: pnpm test
+
+      # `pnpm publish` writes each `workspace:*` dependency as the version it
+      # names, skips a version npm already has, and runs each package's
+      # `prepack` build.
+      - name: Authenticate to npm
+        if: ${{ !inputs.dry_run }}
+        run: echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> "$HOME/.npmrc"
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Publish
+        run: pnpm -r publish --access public --no-git-checks ${{ inputs.dry_run && '--dry-run' || '--provenance' }}
