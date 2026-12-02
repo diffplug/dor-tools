@@ -211,6 +211,21 @@ importers:
         specifier: ^7.0.0
         version: 7.0.2
 
+  site:
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      mermaid:
+        specifier: 11.17.2
+        version: 11.17.2
+      micromark:
+        specifier: 4.0.3
+        version: 4.0.3
+      micromark-extension-gfm-table:
+        specifier: 2.1.2
+        version: 2.1.2
+
   suite:
     dependencies:
       '@codemirror/language':
