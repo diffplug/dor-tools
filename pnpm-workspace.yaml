@@ -2,6 +2,7 @@ packages:
   - api
   - scaffold
   - suite
+  - site
 allowBuilds:
   esbuild: true
 # A release must be a day old before it installs, so a bad publish is caught
