@@ -1,6 +1,6 @@
 # @dor-tools/scaffold
 
-Helpers for building a Dor Tool on [`@dor-tools/api`](../api/README.md): the loopback server that serves a Tool's page under a capability URL, the relay that answers the host's save request through that page, and the page's view of the host's theme. MIT-licensed, depending only on `@dor-tools/api` and Node built-ins. It is private until the protocol reaches 1.0, and its API may change before then.
+Helpers for building a Dor Tool on [`@dor-tools/api`](../api/README.md): the loopback server that serves a Tool's page under a capability URL, the relay that answers the host's save request through that page, and the page's view of the host's theme. MIT-licensed, depending only on `@dor-tools/api` and Node built-ins. It is at 0.x, and its API may change before 1.0.
 
 - `@dor-tools/scaffold/server` (Node): `startToolServer`, `announceTool`, the request body readers, file and path helpers, `saveFileOperations`, and `localRealpath`.
 - `@dor-tools/scaffold/shared` (Node or a browser): `HttpError`, `responseHeaders`, `pathSegments`, `escapeHtml`, `toolAnnouncement`, and the save relay, `savePages`, with its routes and `pageId`.
