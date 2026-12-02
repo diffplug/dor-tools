@@ -1,6 +1,6 @@
 {
   "name": "@dor-tools/api",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The Dor Tool integration protocol: OSC 367 announcements, for Tools and the hosts that run them.",
   "license": "MIT",
   "repository": {

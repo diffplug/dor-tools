@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
+No code changes. The first release staged by the `release` workflow through npm's trusted publisher ([RELEASING.md](RELEASING.md)).
+
+### Fixed
+
+- `@dor-tools/scaffold`'s README said the package was private until 1.0. It is on npm at 0.x.
+- `PROTOCOL.md`'s status line said the protocol was not published yet.
+
 ## [0.1.0] - 2026-12-02
 
 The first release to npm, as `@dor-tools/api`, `@dor-tools/scaffold`, and `@dor-tools/suite`.
