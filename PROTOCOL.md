@@ -1,6 +1,6 @@
 # The Dor Tool protocol
 
-> **Status: draft for 0.1.** This is the protocol as Dormouse implements it today. It is not published yet and may change before it is.
+> **Status: 0.1.** This is the protocol as Dormouse implements it. It may change before 1.0.
 
 A **Dor Tool** is a command that runs in a terminal and serves a page. A **host** is a terminal that runs the command and shows its page in the same pane. [Dormouse](https://dormouse.sh) is the first host. This document is what a second host, or a Tool written without this repository's packages, needs to agree on.
 
