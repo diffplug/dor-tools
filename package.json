@@ -1,0 +1,19 @@
+{
+  "name": "dor-tools",
+  "private": true,
+  "description": "Dor Tools: the Tool protocol, helpers for building a Tool, and the Tools Dormouse bundles.",
+  "license": "MIT",
+  "repository": "github:diffplug/dor-tools",
+  "packageManager": "pnpm@12.24.0",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.23.0",
+      "onFail": "download"
+    }
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test"
+  }
+}
