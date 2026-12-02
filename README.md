@@ -2,7 +2,7 @@
 
 A Dor Tool is a command that [Dormouse](https://dormouse.sh) runs in a pane and shows as a page. The pane is a terminal and a browser at once: the command runs in the terminal, and the page it serves fills the pane. A dev server, a file viewer, and a review board are all Tools.
 
-This folder holds the Tool protocol and the Tools that Dormouse bundles. It lives inside the Dormouse repository for now and will become its own repository, `diffplug/dor-tools`.
+This repository holds the Tool protocol, helpers for building a Tool, and the Tools that Dormouse bundles.
 
 ## 1. Wrap a command you already run
 
@@ -79,11 +79,12 @@ Each builds on the one above it. None is published to npm yet.
 
 ## Build
 
-Nothing in this folder reaches outside itself, but while it lives in the Dormouse repository it installs from that repository's root:
+It needs [pnpm](https://pnpm.io), which fetches the Node.js version this repository pins:
 
 ```sh
 pnpm install
-pnpm --filter @dor-tools/suite build
+pnpm build
+pnpm test
 ```
 
 Each package's `test` script builds it and runs its tests.

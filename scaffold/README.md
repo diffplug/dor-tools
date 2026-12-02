@@ -23,4 +23,4 @@ const tool = await startToolServer({
 process.stdout.write(announceTool({ ...tool, path: tool.prefix }, 'Hello'));
 ```
 
-Every request needs the capability prefix, a loopback `Host`, and no foreign `Origin`, or it is answered 403 before `route` sees it. The package's rules are in Dormouse's `docs/specs/dor-tools-scaffold.md`.
+Every request needs the capability prefix, a loopback `Host`, and no foreign `Origin`, or it is answered 403 before `route` sees it. The package's rules are in Dormouse's [`docs/specs/dor-tools-scaffold.md`](https://github.com/diffplug/dormouse/blob/main/docs/specs/dor-tools-scaffold.md).

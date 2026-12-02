@@ -4,7 +4,7 @@ Dormouse's built-in Tools: `builtin:file` (the local-file viewer with its text, 
 
 ## Build
 
-From the root of the Dormouse checkout:
+From the root of this repository:
 
 ```sh
 pnpm install
@@ -15,19 +15,19 @@ Each Tool runs `node dist/main.js <file|code|folder> <target>` with the `node` o
 
 ## Use your copy
 
-Import the Tools into your user file, `~/.config/dormouse/dormouse.yml` (or `$XDG_CONFIG_HOME/dormouse/dormouse.yml`), and add `open` rules sending files and folders to them. `from` is this folder, relative to the user file or absolute, with no `~` or `$`; this example has the checkout at `~/.config/dormouse/dormouse`. An entry's name is its name here unless it adds `tool:`.
+Import the Tools into your user file, `~/.config/dormouse/dormouse.yml` (or `$XDG_CONFIG_HOME/dormouse/dormouse.yml`), and add `open` rules sending files and folders to them. `from` is this folder, relative to the user file or absolute, with no `~` or `$`; this example has this repository cloned at `~/.config/dormouse/dor-tools`. An entry's name is its name here unless it adds `tool:`.
 
 ```yaml
 tools:
   # My copy of builtin:file.
   file:
-    from: dormouse/dor-tools/suite
+    from: dor-tools/suite
   # My copy of builtin:code.
   code:
-    from: dormouse/dor-tools/suite
+    from: dor-tools/suite
   # My copy of builtin:folder.
   folder:
-    from: dormouse/dor-tools/suite
+    from: dor-tools/suite
 
 open:
   - match: "*.{md,markdown}"
@@ -42,4 +42,4 @@ open:
 
 The first matching rule wins. A file or folder no rule matches still opens in the bundled built-in, and `dor open --tool builtin:file <file>` picks the bundled one by name; `dor open --tool code <file>` picks your copy. Imports need no approval. `dor tool --list` shows what resolved.
 
-What still differs from the bundled Tools is listed in `docs/specs/dor-tools-suite.md` under `## Future`.
+What still differs from the bundled Tools is listed in Dormouse's [`docs/specs/dor-tools-suite.md`](https://github.com/diffplug/dormouse/blob/main/docs/specs/dor-tools-suite.md) under `## Future`.
