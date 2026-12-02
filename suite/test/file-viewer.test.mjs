@@ -449,7 +449,7 @@ async function runViewer(file) {
 }
 const payloadOf = output => /\u001b]367;dehydrate;([^\u0007]*)\u0007/.exec(output)?.[1];
 
-test('a real file viewer declares itself safe to stop, and writes a payload holding nothing on the way out', { timeout: 10_000 }, async () => {
+test('a real file viewer declares itself safe to stop, and writes a payload holding nothing on the way out', { timeout: 10_000, skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
   const file = join(root, 'notes.txt');
   await writeFile(file, 'notes');
   const run = await runViewer(file);
@@ -465,7 +465,7 @@ test('a real file viewer declares itself safe to stop, and writes a payload hold
 /** The page's first load as a host opens it, `rehydrate` carrying `held`. */
 const handed = (path, held) => `${path}${path.includes('?') ? '&' : '?'}rehydrate=${Buffer.from(held).toString('base64url')}`;
 
-test('a Markdown viewer takes its position and heading from its first page request, and writes the last position the page reported as its payload', { timeout: 10_000 }, async () => {
+test('a Markdown viewer takes its position and heading from its first page request, and writes the last position the page reported as its payload', { timeout: 10_000, skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
   const file = join(root, 'notes.md');
   await writeFile(file, '# Notes\n');
   const reading = async ({ port, path }) => JSON.parse((await get({ port }, path.replace(/view$/, 'source'))).body).reading;
