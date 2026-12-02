@@ -1,9 +1,14 @@
 {
   "name": "@dor-tools/scaffold",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Helpers for building a Dor Tool: the capability server, the save relay, and the page theme.",
   "license": "MIT",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/diffplug/dor-tools.git",
+    "directory": "scaffold"
+  },
+  "homepage": "https://dor.tools",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -28,7 +33,8 @@
   "scripts": {
     "prebuild": "pnpm --filter @dor-tools/api run build",
     "build": "tsc -p tsconfig.json",
-    "test": "pnpm run build && node --test test/*.test.mjs"
+    "test": "pnpm run build && node --test test/*.test.mjs",
+    "prepack": "pnpm run build"
   },
   "dependencies": {
     "@dor-tools/api": "workspace:*"
@@ -36,5 +42,8 @@
   "devDependencies": {
     "@types/node": "^24.13.6",
     "typescript": "^7.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
