@@ -190,6 +190,15 @@ test('a symlink leaving the root lists as other and can be neither listed nor op
   assert.deepEqual(opened, [{ path: join(root, 'sub', 'a.txt'), preview: true }]);
 });
 
+test("a symlink whose target's `..` leaves through another link lists as other and compacts nothing", posixOnly, async () => {
+  await mkdir(join(base, 'outside', 'only'), { recursive: true });
+  await symlink('../outside/only', join(root, 'escape'));
+  await symlink('escape/..', join(root, 'trampoline'));
+  const viewer = await start();
+  assert.deepEqual((await list(viewer)).entries, [entry('escape', 'other'), entry('trampoline', 'other')]);
+  for (const path of ['trampoline', 'trampoline/only']) assert.equal((await list(viewer, path)).status, 403, path);
+});
+
 // POSIX reads `//<root>/…` as `<root>/…`, inside the root, so only the refusal
 // keeps each link below from listing or opening.
 test('a symlink to a share lists as other, and is never followed to list, open, or compact', posixOnly, async () => {

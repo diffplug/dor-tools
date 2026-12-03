@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `localRealpath` in `@dor-tools/scaffold/server` applies a `..` in a symlink's target only after following the components before it, as the filesystem does, instead of collapsing it first: for `a -> b/..`, where `b` is itself a link, it now answers where opening `a` leads.
+- The folder Tool lists a compacted folder by the canonical path it checked to be inside its root.
+
 ## [0.1.1] - 2026-12-02
 
 No code changes. The first release staged by the `release` workflow through npm's trusted publisher ([RELEASING.md](RELEASING.md)).

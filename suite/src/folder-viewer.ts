@@ -176,7 +176,9 @@ export async function startFolderViewer(
       let display = name;
       for (let depth = 0; depth < 32; depth++) {
         try {
-          if (!isInsideRoot(root, (await localRealpath(path)).path)) break;
+          // Listed by the canonical path it checked, never one the kernel resolves anew.
+          path = (await localRealpath(path)).path;
+          if (!isInsideRoot(root, path)) break;
           const children: Dirent[] = [];
           for await (const child of await opendir(path)) {
             children.push(child);
