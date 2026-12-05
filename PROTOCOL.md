@@ -93,7 +93,7 @@ The token never crosses the socket. A host may serve other methods on the same s
 
 ### Runs
 
-- **`run` names the run that sends the message**: 1 to 64 of `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`, made fresh by the Tool for each run and the same in all its messages. A shell script can use its process id, `$$`.
+- **`run` names the run that sends the message**: 1 to 64 of `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`, made fresh by the Tool for each run and the same in all its messages. A shell script can join its process id and start second, `$$-$(date +%s)`: a process id alone is reused, and would name a run the host has refused for good.
 - **A host acts on a message only for the run its terminal is running now**, the command it started as a Tool. It binds that run to the first `run` it takes while the run lives, and refuses every other.
 - A host refuses for good a `run` it bound to an earlier run, so a message from a previous run never lands on the next.
 - A message may reach a host before the terminal reports its command started, or after it reports the command ended. A host gives the first up to five seconds for its run to start, and from the run that just ended still takes a `dehydrate`, and nothing else, until the next one starts.
