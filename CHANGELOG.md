@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- `open`'s `trusted` counts only beside the run's proof. The host hands each run's page an unguessable `proof` in its first load's `rehydrate` parameter, and a Tool puts it in each `open` it marks `trusted`; a host reads any other `trusted` open as untrusted, since a Tool's output can carry bytes it only passes along. `api` adds `proof` to `ToolOpen`, `openSequence`, `rehydrateUrl`, and what `readRehydrateParam` returns: 1 to 64 letters, digits, `-`, or `_`. `dehydrateSequence` leaves room for the longest one, so a state can be 75 bytes shorter than before.
+- The folder Tool sends its run's proof with each pick.
+
 ### Fixed
 
 - `localRealpath` in `@dor-tools/scaffold/server` applies a `..` in a symlink's target only after following the components before it, as the filesystem does, instead of collapsing it first: for `a -> b/..`, where `b` is itself a link, it now answers where opening `a` leads.

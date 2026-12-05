@@ -98,6 +98,8 @@ test('the encoders write what the parsers read', () => {
       assert.deepEqual(parseToolOpen(content(openSequence(value))), value);
     }
   }
+  const proved = { path: '/repo/a.html', place: 'new', trusted: true, proof: 'Ab-_09'.repeat(10) + 'abcd' };
+  assert.deepEqual(parseToolOpen(content(openSequence(proved))), proved);
   assert.deepEqual(parseToolOpen(content(openSequence({ path: 'C:\\repo\\a.md' }))), { path: 'C:\\repo\\a.md', place: 'new', trusted: false });
 });
 
@@ -127,9 +129,9 @@ test('stateSequence rejects runtime non-boolean dirty values', () => {
   for (const dirty of ['true', 1, null, undefined]) assert.throws(() => stateSequence({ dirty }), TypeError);
 });
 
-test('open refuses any other place, a non-boolean trusted, or a bad fragment, in the parser and the encoder', () => {
+test('open refuses any other place, a non-boolean trusted, a bad fragment, or a bad proof, in the parser and the encoder', () => {
   for (const extra of [{ place: 'other' }, { place: 'current' }, { place: 'fresh' }, { place: null }, { place: 1 }, { trusted: 'true' }, { trusted: 1 }, { trusted: null },
-    { fragment: 3 }, { fragment: 'bad\u009b' }]) {
+    { fragment: 3 }, { fragment: 'bad\u009b' }, { proof: '' }, { proof: 'a'.repeat(65) }, { proof: 'a b' }, { proof: 'a.b' }, { proof: 1 }, { proof: null }]) {
     assert.equal(parseToolOpen(`open;${JSON.stringify({ v: 1, path: '/a', ...extra })}`), null, JSON.stringify(extra));
     assert.throws(() => openSequence({ path: '/a', ...extra }), TypeError, JSON.stringify(extra));
   }
@@ -224,8 +226,8 @@ describe('dehydrate', () => {
       return value.slice(0, -1) + alphabet[alphabet.indexOf(value.at(-1)) | 1];
     };
     for (const json of ['{"v":1,"state":1}', '{"v":1,"state":123}']) assert.equal(Buffer.from(trailingBits(json), 'base64url').toString(), json);
-    const json = '{"v":1,"state":{"t":"日本 ~?"},"fragment":"h"}';
-    assert.deepEqual(readRehydrateParam(b64(json)), { state: { t: '日本 ~?' }, fragment: 'h' });
+    const json = '{"v":1,"state":{"t":"日本 ~?"},"fragment":"h","proof":"p-1"}';
+    assert.deepEqual(readRehydrateParam(b64(json)), { state: { t: '日本 ~?' }, fragment: 'h', proof: 'p-1' });
     const standard = Buffer.from(json).toString('base64');
     assert.match(standard, /[+/=]/);
     for (const value of [
@@ -233,7 +235,7 @@ describe('dehydrate', () => {
       trailingBits('{"v":1,"state":1}'), trailingBits('{"v":1,"state":123}'), // bits past the last byte set
       'A', b64('{"v":1') + 'A'.repeat(1), // a length no bytes encode
       Buffer.from([0x7b, 0xff, 0x7d]).toString('base64url'), // not UTF-8
-      '', b64('{"v":1,"state":'), b64('[1]'), b64('{"state":1}'), b64('{"v":2,"state":1}'), b64('{"v":1,"state":null}'), b64('{"v":1,"fragment":"a\u0007"}'),
+      '', b64('{"v":1,"state":'), b64('[1]'), b64('{"state":1}'), b64('{"v":2,"state":1}'), b64('{"v":1,"state":null}'), b64('{"v":1,"fragment":"a\u0007"}'), b64('{"v":1,"proof":"a b"}'), b64('{"v":1,"proof":""}'),
       b64(JSON.stringify({ v: 1, state: 'a'.repeat(3072) })), // past the limit
       ` ${b64(json)}`, // whitespace a lenient decoder skips
     ]) assert.equal(readRehydrateParam(value), null, value.slice(0, 60));
@@ -250,9 +252,10 @@ describe('dehydrate', () => {
   test('the encoder refuses what the host would drop', () => {
     assert.throws(() => dehydrateSequence(null), TypeError);
     assert.throws(() => dehydrateSequence('x'.repeat(TOOL_PAYLOAD_LIMIT)), RangeError);
-    // Inside the payload limit, but past 3,072 bytes of JSON: `{"v":1,"state":"…"}` is 18 bytes around it.
-    assert.throws(() => dehydrateSequence('\u65e5'.repeat(1019)), /encoded size/);
-    assert.doesNotThrow(() => dehydrateSequence('\u65e5'.repeat(1018)));
+    // Inside the payload limit, but past 3,072 bytes of JSON beside the
+    // longest proof: `{"v":1,"state":"…","proof":"…"}` is 93 bytes around it.
+    assert.throws(() => dehydrateSequence('\u65e5'.repeat(994)), /encoded size/);
+    assert.doesNotThrow(() => dehydrateSequence('\u65e5'.repeat(993)));
   });
 });
 
@@ -377,6 +380,18 @@ describe('rehydrateUrl', () => {
     assert.equal(rehydrateUrl('http://127.0.0.1:5/x', { state: over }), 'http://127.0.0.1:5/x');
     assert.deepEqual(held(rehydrateUrl('http://127.0.0.1:5/x', { state: over, fragment: 'h' })), { v: 1, fragment: 'h' });
     assert.equal(REHYDRATE_PARAM_LIMIT, 4096);
+  });
+  test('carries the run\'s proof with or without a state, keeping it past the limit, and refuses a malformed one', () => {
+    const proof = 'p'.repeat(64);
+    assert.deepEqual(held(rehydrateUrl('http://127.0.0.1:5/x', { proof })), { v: 1, proof });
+    assert.deepEqual(held(rehydrateUrl('http://127.0.0.1:5/x', { state: '1', fragment: 'h', proof })), { v: 1, state: 1, fragment: 'h', proof });
+    assert.deepEqual(held(rehydrateUrl('http://127.0.0.1:5/x', { state: JSON.stringify('a'.repeat(3072)), proof })), { v: 1, proof });
+    for (const bad of ['', 'a b', 'p'.repeat(65)]) assert.throws(() => rehydrateUrl('http://127.0.0.1:5/x', { proof: bad }), RangeError);
+  });
+  test('the longest state dehydrateSequence writes survives beside the longest proof', () => {
+    const longest = '\u65e5'.repeat(993);
+    const { state } = parseToolDehydrate(content(dehydrateSequence(longest)));
+    assert.equal(held(rehydrateUrl('http://127.0.0.1:5/x', { state, proof: 'p'.repeat(64) })).state, longest);
   });
   test('leaves the URL alone when it holds nothing usable, or not even the fragment fits', () => {
     for (const held of [{}, { state: 'not json' }, { state: 'null' }]) {

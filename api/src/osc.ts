@@ -137,9 +137,13 @@ export interface ToolOpen {
   place: ToolOpenPlacement;
   /** The user picked this exact file in the Tool's page, so the host opens it
    *  without asking first; a target that came from content (a link in a
-   *  document) is not. The host cannot check it: it spares a user's own pick
-   *  a question, and bounds nothing against the Tool itself. */
+   *  document) is not. It spares a user's own pick a question, and bounds
+   *  nothing against the Tool itself. */
   trusted: boolean;
+  /** The run's proof, as its page's first request was handed it
+   *  (`readRehydrateParam`): a host honours `trusted` only beside the proof it
+   *  issued, which bytes the Tool merely echoes cannot carry. */
+  proof?: string;
   /** Decoded heading, separate from the native filesystem path. */
   fragment?: string;
 }
@@ -151,11 +155,18 @@ export function validToolFragment(value: unknown): value is string {
   return typeof value === 'string' && withinBytes(value, FIELD_LIMIT) && !CONTROLS.test(value);
 }
 
+/** A host-issued proof: 1 to 64 letters, digits, `-`, or `_`. */
+function validToolProof(value: unknown): value is string {
+  return typeof value === 'string' && /^[\w-]{1,64}$/.test(value);
+}
+const LONGEST_PROOF = '-'.repeat(64);
+
 /** Each optional `open` field is absent or valid. */
-function validOpenFields(place: unknown, trusted: unknown, fragment: unknown): boolean {
+function validOpenFields(place: unknown, trusted: unknown, fragment: unknown, proof: unknown): boolean {
   return (place === undefined || TOOL_OPEN_PLACEMENTS.includes(place as ToolOpenPlacement))
     && (trusted === undefined || typeof trusted === 'boolean')
-    && (fragment === undefined || validToolFragment(fragment));
+    && (fragment === undefined || validToolFragment(fragment))
+    && (proof === undefined || validToolProof(proof));
 }
 
 /** An absolute native path: POSIX, or a Windows drive path. Never a URL, a
@@ -170,9 +181,10 @@ export function validToolOpenPath(value: unknown): value is string {
 export function parseToolOpen(content: string): ToolOpen | null {
   const record = parseToolPayload(content, 'open');
   if (!record || record.v !== 1 || !validToolOpenPath(record.path)) return null;
-  if (!validOpenFields(record.place, record.trusted, record.fragment)) return null;
+  if (!validOpenFields(record.place, record.trusted, record.fragment, record.proof)) return null;
   return { path: record.path, place: (record.place ?? 'new') as ToolOpenPlacement, trusted: record.trusted === true,
-    ...(record.fragment === undefined ? {} : { fragment: record.fragment as string }) };
+    ...(record.fragment === undefined ? {} : { fragment: record.fragment as string }),
+    ...(record.proof === undefined ? {} : { proof: record.proof as string }) };
 }
 
 export interface ServeOptions {
@@ -219,13 +231,13 @@ export function stateSequence({ dirty }: ToolState): string {
 
 /** The `open` request a Tool writes to show `path` in the preview pane, in
  * place of itself, or in another pane (`place`), `trusted` only for a file the
- * user picked in its page. The host answers nothing. Throws on values it would
- * ignore. */
-export function openSequence({ path, place, trusted, fragment }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>): string {
+ * user picked in its page, with the run's `proof`. The host answers nothing.
+ * Throws on values it would ignore. */
+export function openSequence({ path, place, trusted, fragment, proof }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>): string {
   if (!validToolOpenPath(path)) throw new RangeError(`not an absolute path: ${JSON.stringify(path)}`);
-  if (!validOpenFields(place, trusted, fragment)) throw new TypeError('invalid open place, trusted, or fragment');
+  if (!validOpenFields(place, trusted, fragment, proof)) throw new TypeError('invalid open place, trusted, fragment, or proof');
   // JSON drops the undefined fields.
-  return sequence('open', { v: 1, path, place, trusted, fragment });
+  return sequence('open', { v: 1, path, place, trusted, fragment, proof });
 }
 
 export interface ToolDehydrate {
@@ -251,7 +263,8 @@ export function parseToolDehydrate(content: string): ToolDehydrate | null {
 export function dehydrateSequence(state?: unknown): string {
   if (state === null) throw new TypeError('dehydrate state must be a JSON value other than null');
   if (state === undefined) return sequence('dehydrate', { v: 1 });
-  if (rehydrateValue({ v: 1, state }) === null) throw new RangeError('dehydrate state exceeds its encoded size limit');
+  // Room for the proof the host adds beside it.
+  if (rehydrateValue({ v: 1, state, proof: LONGEST_PROOF }) === null) throw new RangeError('dehydrate state exceeds its encoded size limit');
   return sequence('dehydrate', { v: 1, state }, escapeC1);
 }
 
@@ -262,20 +275,22 @@ function escapeC1(raw: string): string {
   return raw.replace(/[\u007f-\u009f]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
-/** What a rehydrated Tool's page was handed in its first request's
- *  `REHYDRATE_PARAM` value: the state and the heading an `open` named, each
+/** What a Tool's page was handed in its first request's `REHYDRATE_PARAM`
+ *  value: the state, the heading an `open` named, and the run's proof, each
  *  when present; null for anything that is not base64url of a v1 object of
  *  that shape — missing, malformed, oversized, or another version means start
  *  from args alone, never fail. */
-export function readRehydrateParam(value: string | null | undefined): { state?: unknown; fragment?: string } | null {
+export function readRehydrateParam(value: string | null | undefined): { state?: unknown; fragment?: string; proof?: string } | null {
   const record = typeof value === 'string' ? decodeRehydrateValue(value) : undefined;
   if (!isRecord(record) || record.v !== 1 || record.state === null
-    || (record.fragment !== undefined && !validToolFragment(record.fragment))) return null;
-  return { ...record.state !== undefined && { state: record.state }, ...record.fragment !== undefined && { fragment: record.fragment } };
+    || (record.fragment !== undefined && !validToolFragment(record.fragment))
+    || (record.proof !== undefined && !validToolProof(record.proof))) return null;
+  return { ...record.state !== undefined && { state: record.state }, ...record.fragment !== undefined && { fragment: record.fragment },
+    ...record.proof !== undefined && { proof: record.proof } };
 }
 
 /** The query parameter a host adds to the first load of a Tool run's page
- *  when it holds a state for that run. */
+ *  when it holds a state, a heading, or a proof for that run. */
 export const REHYDRATE_PARAM = 'rehydrate';
 /** The longest `REHYDRATE_PARAM` value a host appends, in characters: the
  *  base64url of 3,072 bytes of JSON. Past it the run starts from its
@@ -310,18 +325,19 @@ function decodeRehydrateValue(value: string): unknown {
   } catch { return undefined; }
 }
 
-/** What a host opens for the first load of a run it holds a state for: `url`
- *  with `REHYDRATE_PARAM` appended to its query, before any hash, carrying
- *  the object the host builds: `"v": 1`, the Tool's `state` (JSON, as
- *  `ToolDehydrate` keeps it) when one is held, and the `fragment` an `open`
- *  named. Past `REHYDRATE_PARAM_LIMIT` the state is dropped and the fragment
- *  kept; `url` unchanged when nothing is held or nothing fits. */
-export function rehydrateUrl(url: string, { state, fragment }: { state?: string; fragment?: string }): string {
+/** What a host opens for the first load of a run: `url` with
+ *  `REHYDRATE_PARAM` appended to its query, before any hash, carrying the
+ *  object the host builds: `"v": 1`, the Tool's `state` (JSON, as
+ *  `ToolDehydrate` keeps it) when one is held, the `fragment` an `open` named,
+ *  and the run's `proof`. Past `REHYDRATE_PARAM_LIMIT` the state is dropped
+ *  and the rest kept; `url` unchanged when nothing is held or nothing fits. */
+export function rehydrateUrl(url: string, { state, fragment, proof }: { state?: string; fragment?: string; proof?: string }): string {
   let held: unknown = null;
   try { if (state !== undefined) held = JSON.parse(state); } catch { /* none */ }
-  // JSON drops an undefined fragment.
-  const value = (held === null ? null : rehydrateValue({ v: 1, state: held, fragment }))
-    ?? (fragment === undefined ? null : rehydrateValue({ v: 1, fragment }));
+  if (proof !== undefined && !validToolProof(proof)) throw new RangeError(`not a Tool proof: ${JSON.stringify(proof)}`);
+  // JSON drops an undefined fragment or proof.
+  const value = (held === null ? null : rehydrateValue({ v: 1, state: held, fragment, proof }))
+    ?? (fragment === undefined && proof === undefined ? null : rehydrateValue({ v: 1, fragment, proof }));
   if (value === null) return url;
   const target = new URL(url);
   target.search = `${target.search ? `${target.search}&` : '?'}${REHYDRATE_PARAM}=${value}`;
