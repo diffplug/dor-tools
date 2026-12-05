@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 async function start(result = { ok: true, status: 'created' }, dir = root) {
-  const viewer = await startFolderViewer(dir, { open: async (path, preview) => { opened.push({ path, preview }); return result; } });
+  const viewer = await startFolderViewer(dir, { open: async (path, preview, proof) => { opened.push({ path, preview, ...proof !== undefined && { proof } }); return result; } });
   viewers.push(viewer);
   return viewer;
 }
@@ -418,6 +418,20 @@ test('the page\'s Enter waits for a select in flight as a double-click does', as
   page.posts[0].ok();
   await settle();
   assert.deepEqual(page.sent(), ['select a.txt', 'activate a.txt']);
+});
+
+test('opens with the proof the page\'s first request was handed, never a later request\'s', async () => {
+  await files({ 'a.txt': 'a' });
+  const handed = held => `?${REHYDRATE_PARAM}=${Buffer.from(JSON.stringify({ v: 1, ...held })).toString('base64url')}`;
+  const viewer = await start();
+  assert.equal((await call(viewer, viewer.path + handed({ proof: 'run-1' }))).status, 200);
+  assert.equal((await call(viewer, viewer.path + handed({ proof: 'run-2' }))).status, 200);
+  assert.equal((await post(viewer, 'select', { path: 'a.txt' })).status, 200);
+  assert.deepEqual(opened, [{ path: join(root, 'a.txt'), preview: true, proof: 'run-1' }]);
+
+  const written = [];
+  await oscOpen(text => written.push(text))('/x/a.txt', false, 'run-1');
+  assert.match(written[0], /"trusted":true,"proof":"run-1"/);
 });
 
 test('writes each open as OSC 367, and answers an error for a path the host would refuse', async () => {

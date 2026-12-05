@@ -26,8 +26,9 @@ const IGNORECASE = process.platform === 'darwin' || process.platform === 'win32'
 export type FolderEntryKind = 'dir' | 'file' | 'other';
 export interface FolderEntry { name: string; kind: FolderEntryKind; ignored: boolean }
 export type FolderOpenResult = { ok: true; status: string } | { ok: false; error: string };
-/** Opens a canonical path inside the root: `preview` for select, pinned for activate. */
-export type FolderOpen = (path: string, preview: boolean) => Promise<FolderOpenResult>;
+/** Opens a canonical path inside the root: `preview` for select, pinned for
+ *  activate, with the proof the host handed this run's page, if any. */
+export type FolderOpen = (path: string, preview: boolean, proof?: string) => Promise<FolderOpenResult>;
 
 /** The pattern lines of `dir`'s `.gitignore`, or none: only a regular file,
  * never through a link, within the bounds. */
@@ -119,6 +120,7 @@ export async function startFolderViewer(
   let view: FolderViewState | null = null;
   /** Whether the page has been asked for: only its first request carries what the host handed this run. */
   let served = false;
+  let proof: string | undefined;
   const { path: root, stats } = await localRealpath(input);
   if (!stats.isDirectory()) throw new Error('not a directory');
   const page = folderViewerPage(root);
@@ -219,11 +221,15 @@ export async function startFolderViewer(
       } else if (req.method === 'POST') {
         if (name !== 'select' && name !== 'activate') throw new HttpError(404);
         const target = await existingInside(await requestedPath(req));
-        reply(res, 200, JSON.stringify(await open(target, name === 'select')), 'application/json');
+        reply(res, 200, JSON.stringify(await open(target, name === 'select', proof)), 'application/json');
       } else if (name === 'state') {
         reply(res, 200, JSON.stringify(view), 'application/json');
       } else if (name === '') {
-        if (!served) view = readFolderViewState(readRehydrateParam(url.searchParams.get(REHYDRATE_PARAM))?.state) ?? view;
+        if (!served) {
+          const held = readRehydrateParam(url.searchParams.get(REHYDRATE_PARAM));
+          view = readFolderViewState(held?.state) ?? view;
+          proof = held?.proof;
+        }
         served = true;
         reply(res, 200, page, 'text/html; charset=utf-8');
       } else if (name === 'list') {
@@ -241,9 +247,10 @@ export async function startFolderViewer(
 
 /** The `dor __view-folder <dir>` entry: starts the viewer, which outlives the
  * call, and returns its title and OSC 367 announcement for the caller to print.
- * Select and activate write OSC 367 `open` to this Tool's terminal, in the
- * order the page sends them; the host answers nothing, showing a failure in
- * the preview slot. It is safe to stop: on Ctrl+C it writes its view as a
+ * Select and activate write a `trusted` OSC 367 `open` to this Tool's
+ * terminal, with the proof its page's first request carried, in the order the
+ * page sends them; the host answers nothing, showing a failure in the preview
+ * slot. It is safe to stop: on Ctrl+C it writes its view as a
  * `dehydrate` payload, and a rehydrated run reopens as it was from the
  * `rehydrate` parameter of its page's first request; anything else starts
  * collapsed. */
@@ -262,12 +269,12 @@ export async function runFolderViewer(dir: string): Promise<string> {
  * control character, a UNC root, over the length limit) answers an error the
  * page shows, rather than throwing into a 500. */
 export function oscOpen(write: (text: string) => void): FolderOpen {
-  return async (path, preview) => {
+  return async (path, preview, proof) => {
     let sequence: string;
     try {
       if (!validToolOpenPath(path)) throw new RangeError('invalid Tool open path');
       // The user picked this path in the listing.
-      sequence = openSequence({ path, place: preview ? 'preview' : 'new', trusted: true });
+      sequence = openSequence({ path, place: preview ? 'preview' : 'new', trusted: true, proof });
     } catch {
       // A field can fit its own bound while JSON escaping exceeds the host's
       // serialized payload cap. Report that refusal to the page without a write.

@@ -13,7 +13,7 @@ The two sides talk over four channels. Only the save request is answered:
 | Channel | Direction | Carries |
 | - | - | - |
 | Escape sequences in the Tool's terminal output | Tool to host | everything the Tool tells the host |
-| The URL of the page's first request | host to Tool | a state to restore |
+| The URL of the page's first request | host to Tool | the run's proof, and a state to restore |
 | One HTTP request to the Tool's own port | host to Tool | "save now", and the Tool's answer |
 | The terminal's interrupt | host to Tool | "stop now" |
 
@@ -33,11 +33,11 @@ A Tool never asks what its host supports. It sends the messages it has a use for
 
 | A Tool sends | Every host |
 | - | - |
-| `serve` with a `port` | shows the page, once it has checked that the port is the Tool's |
+| `serve` with a `port` | shows the page, once it has checked that the port is the Tool's, and hands it the run's [proof](#the-page) |
 | `state`, and a `save` path | marks the pane unsaved, asks before closing it, and can ask the Tool to save |
 | `open` | opens the named file in a pane other than the Tool's |
 | `open` with `place: "self"` | interrupts the Tool and puts the target in its pane, keeps a history, and offers Back and Forward once there is one |
-| `open` without `trusted: true` | asks the user before opening a file that would run script of its own |
+| `open` without `trusted: true` and the run's proof | asks the user before opening a file that would run script of its own |
 | `open` with a `fragment` | hands the fragment to the run it starts for the target |
 | `dehydrate`, on the host's interrupt | hands that state to the run it starts in the Tool's place |
 
@@ -104,10 +104,12 @@ Written whenever the Tool's unsaved state changes. A host starts each run not kn
 | `path` | string | an absolute local path: starting with `/`, or a drive letter followed by `:\` or `:/`; at most 2,048 bytes, with no control character (C0, DEL, C1) |
 | `place` | `"preview"`, `"self"`, or `"new"` | where it opens: the host's reusable preview pane, this Tool's own pane, or a pane other than this one, which may be one already showing the file; default `"new"` |
 | `trusted` | boolean | `true`: the user picked this exact file in the Tool's page; default `false` |
+| `proof` | string | the run's [proof](#the-page), which `trusted` needs; 1 to 64 letters, digits, `-`, or `_` |
 | `fragment` | string | a place in the target, such as a link's fragment, decoded: the text after `#`; at most 2,048 bytes, with no control character |
 
 - **`place` says where, and `trusted` says who chose.** A Tool sets `trusted: true` only for a file the user picked directly, as in a file listing. It leaves it out for a target that came from content, such as a link in a document, whose author chose it.
-- **A host asks before it opens a target that is not trusted and would run script of its own**, such as an HTML file, and opens nothing if the user declines. It does not ask for a trusted one. A host cannot check the claim: it protects a user from content passing through an honest Tool, and is no defence against the Tool itself.
+- **A host asks before it opens a target that is not trusted and would run script of its own**, such as an HTML file, and opens nothing if the user declines. It does not ask for a trusted one.
+- **`trusted` counts only beside the run's proof.** A host reads an `open` as trusted only when its `proof` is the one it handed this run's page; any other is not trusted. A Tool's output can carry bytes it only passes along, a file it prints or a child's output, and those never hold the proof. Past that a host cannot check the claim: it protects a user from content passing through an honest Tool, and is no defence against the Tool itself.
 - **The Tool gets no answer.** It cannot tell an `open` that worked from one the host refused or the user cancelled.
 - A host passes a `fragment` unread to the run it starts for the target, in [`rehydrate`](#restoring-state). It is lost when the host shows a pane that already has the target.
 - What a `fragment` names is the target Tool's to decide. For a Markdown heading, use the rule GitHub does, so that two Tools agree: lowercase the heading's text, drop every character but letters, digits, `_`, `-`, and spaces, turn each space into `-`, and give a repeat `-1`, `-2`, and so on.
@@ -124,6 +126,7 @@ A small state the Tool writes after the host's interrupt, just before it exits. 
 ## The page
 
 - The host opens `http://<address>:<port><path>`. `<address>` is the loopback address the Tool listens on, `127.0.0.1` or `[::1]`, never the name `localhost`.
+- **The host hands each run's page a proof**: an unguessable string, fresh each run, as the `proof` in the [`rehydrate`](#restoring-state) parameter of that run's first load. A Tool reads it there with the rest, keeps it in its server, and puts it in each `open` it marks `trusted`, and nowhere else.
 - The Tool's server sees a `Host` header naming that address and port. A request from the Tool's own page carries no `Origin`, or one naming the same.
 - The page may run at another origin than the Tool's: Dormouse shows it through a proxy on a port of its own, which passes the Tool no cookies and refuses a service worker. A page uses relative URLs, and keeps what it must remember in its URL or its server.
 - **Guard the port.** Any page open in the user's browser can send a request to a loopback port, and a hostile site can point its own name at `127.0.0.1`. A Tool that shows anything private puts an unguessable token, made fresh each run, in `path`, and refuses a request whose `Host` is not its own address and port.
@@ -184,10 +187,10 @@ The run a host starts in a stopped Tool's place gets the state back in the URL o
 http://<address>:<port><path>?rehydrate=<base64url of JSON>
 ```
 
-The host builds the JSON: `{"v": 1}`, with `"state"` when it holds one, and `"fragment"` when an `open` named one. The value is base64url of the JSON's UTF-8 bytes, with no padding, so it uses only letters, digits, `-`, and `_`. For a state of `{"top": 40}` and a fragment `setup`:
+The host builds the JSON: `{"v": 1}`, with `"state"` when it holds one, `"fragment"` when an `open` named one, and the run's [`"proof"`](#the-page). The value is base64url of the JSON's UTF-8 bytes, with no padding, so it uses only letters, digits, `-`, and `_`. For a state of `{"top": 40}`, a fragment `setup`, and a proof `k7f2`:
 
 ```
-?rehydrate=eyJ2IjoxLCJzdGF0ZSI6eyJ0b3AiOjQwfSwiZnJhZ21lbnQiOiJzZXR1cCJ9
+?rehydrate=eyJ2IjoxLCJzdGF0ZSI6eyJ0b3AiOjQwfSwiZnJhZ21lbnQiOiJzZXR1cCIsInByb29mIjoiazdmMiJ9
 ```
 
 A path that already has a query gets the parameter after `&`, and before any `#`. A Tool's own `path` and `save` never have a `rehydrate` parameter; a host ignores one that does.
@@ -195,7 +198,7 @@ A path that already has a query gets the parameter after `&`, and before any `#`
 - **A host puts it on the first load of that run only, and hands a state to one run.** The URL it remembers for the pane, and any reload, never carries it. A browser may request that first URL more than once.
 - **A Tool reads it from the first request for its page only**, keeps it in its server for later requests, and starts from its arguments when it is absent or unreadable. A value that is not base64url of JSON of this shape is never an error; it is nothing held.
 - **A Tool treats it as untrusted**: whoever reaches the page first can write that URL.
-- **The value is at most 4,096 characters, which is 3,072 bytes of JSON.** A host that holds more drops the state and keeps the fragment. A Tool with more to keep can write a file and put its path in the state. Since the state is untrusted, it reads only a path it wrote itself; what that file holds is the Tool's own risk.
+- **The value is at most 4,096 characters, which is 3,072 bytes of JSON, the proof included.** A host that holds more drops the state and keeps the fragment and the proof. A Tool with more to keep can write a file and put its path in the state. Since the state is untrusted, it reads only a path it wrote itself; what that file holds is the Tool's own risk.
 - **A Tool with no page gets nothing back.** It can still announce `dehydrate: true` and be stopped; it starts from its arguments.
 
 A Tool stopped while hidden, and shown again:
