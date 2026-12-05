@@ -29,7 +29,7 @@ export interface ToolHost {
  * go one at a time, so the host takes them in the order they were sent, as a
  * terminal stream would have; a socket found unreachable is not tried again.
  */
-export function toolHost(env: Readonly<Record<string, string | undefined>> = process.env, timeoutMs = 5000): ToolHost {
+export function toolHost(env: Readonly<Record<string, string | undefined>> = process.env, timeoutMs = 10_000): ToolHost {
   const route = { socket: true };
   let last: Promise<unknown> = Promise.resolve();
   const send = (body: ToolMessageBody) => {

@@ -97,6 +97,7 @@ The token never crosses the socket. A host may serve other methods on the same s
 - **A host acts on a message only for the run its terminal is running now**, the command it started as a Tool. It binds that run to the first `run` it takes while the run lives, and refuses every other.
 - A host refuses for good a `run` it bound to an earlier run, so a message from a previous run never lands on the next.
 - A message may reach a host before the terminal reports its command started, or after it reports the command ended. A host gives the first up to five seconds for its run to start, and from the run that just ended still takes a `dehydrate`, and nothing else, until the next one starts.
+- **A Tool waits at least ten seconds for a host's answer**, so the refusal of a message held that long still reaches it.
 - A Tool that sends `dehydrate` waits for the host's answer before it exits, so the host has the state before it sees the run end.
 
 ### `serve`
