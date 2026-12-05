@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- `PROTOCOL.md` is now 0.2. Tools that print OSC 367 are no longer heard: there is no compatibility path from 0.1.
 - A Tool sends `serve`, `state`, `open`, and `dehydrate` to its host over the channel the host names in its environment (`DOR_TOOL_SOCKET`, `DOR_TOOL_TOKEN`, `DOR_TOOL_SESSION`, and `DOR_TOOL_RELAY`), never as OSC 367 in its terminal output, which anything can print. Each message names its run, and a host acts on it only for the Tool run its terminal is running (`PROTOCOL.md` -> The channel).
 - `@dor-tools/api/osc` is now `@dor-tools/api/protocol`. The `*Sequence` encoders become the `serveMessage`, `stateMessage`, `openMessage`, and `dehydrateMessage` builders, and the per-verb parsers become `parseToolMessage`. The channel's names are `TOOL_HOST_ENV`, `TOOL_MESSAGE_METHOD`, `CHANNEL_CLIENT_PROOF`, and `CHANNEL_SERVER_PROOF`.
 - `@dor-tools/scaffold/server` adds `toolHost`, which sends each message. `announceTool` now sends `serve` and resolves to the title to print; its `dehydrate` option answers the state itself, sent and acknowledged before the Tool stops. `toolAnnouncement` becomes `toolTitle`.

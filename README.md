@@ -65,7 +65,7 @@ A Tool can also tell Dormouse things while it runs, over a local channel Dormous
 
 `dor skill tools` prints the full guide, with every message and the loop for changing a running Tool. It is written for a coding agent.
 
-[`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages. It is a draft for 0.1.
+[`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages. It is a draft for 0.2.
 
 ## Packages
 

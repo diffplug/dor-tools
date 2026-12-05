@@ -1,6 +1,6 @@
 # The Dor Tool protocol
 
-> **Status: 0.1.** This is the protocol as Dormouse implements it. It may change before 1.0.
+> **Status: 0.2.** This is the protocol as Dormouse implements it. It may change before 1.0.
 
 A **Dor Tool** is a command that runs in a terminal and serves a page. A **host** is a terminal that runs the command and shows its page in the same pane. [Dormouse](https://dormouse.sh) is the first host. This document is what a second host, or a Tool written without this repository's packages, needs to agree on.
 
@@ -87,7 +87,7 @@ The token never crosses the socket. A host may serve other methods on the same s
 
 - `verb` is `serve`, `state`, `open`, or `dehydrate`; the other fields are the verb's, below.
 - A message is one JSON object of at most 4,096 bytes, with `"v": 1`. A host refuses one without it, or one whose `v` it does not speak, and ignores any field it does not know.
-- **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.1, counts its text and not the wire.
+- **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.2, counts its text and not the wire.
 - A host refuses a malformed message whole. `serve` is the exception: a host ignores each invalid field of one and keeps the rest.
 - It must treat every field as untrusted text: bound it, drop control characters, and never let a path name another machine.
 
@@ -283,9 +283,9 @@ sequenceDiagram
   H->>A: GET the page, rehydrate carries the state a.md left
 ```
 
-## Not in 0.1
+## Not in 0.2
 
 - **Declaring and starting a Tool.** Each host has its own way. Dormouse reads a `dormouse.yml` and runs `dor tool <name>`; the [README](README.md) shows both. A second host may read the same file or not.
 - **`key`.** A `serve` field by which a running Tool changes the identity Dormouse reuses its pane under. Identity comes from how a Tool is declared, which is not in the protocol, so neither is this.
-- **Theme.** Dormouse gives a Tool's page its colors by rewriting the page as it passes through a proxy, publishing `--vscode-*` CSS variables, a body class, and a `dormouse:theme` event. None of that is protocol yet. A page should give every variable a fallback and follow `prefers-color-scheme` without one. The theme enters the protocol in 0.2.
+- **Theme.** Dormouse gives a Tool's page its colors by rewriting the page as it passes through a proxy, publishing `--vscode-*` CSS variables, a body class, and a `dormouse:theme` event. None of that is protocol yet. A page should give every variable a fallback and follow `prefers-color-scheme` without one. The theme enters the protocol in a later version.
 - **`X-Dormouse-Preserve-CSP`.** A response header that tells Dormouse's proxy to keep the page's own Content Security Policy. It goes with the theme.
