@@ -1,21 +1,39 @@
 /**
- * OSC 367 — the Dor Tool announcement (`docs/specs/dor-tool.md` -> OSC 367).
- * `DOR` on a phone keypad; registered in `docs/specs/terminal-escapes.md`.
- * A Tool writes these sequences to its terminal; its host parses them.
+ * The Dor Tool protocol (`PROTOCOL.md`): what a Tool tells its host over the
+ * host's channel, and what the host hands back through the page's first URL
+ * and the save request. A Tool sends each message as the `params` of one
+ * `TOOL_MESSAGE_METHOD` request on the host's socket, after the handshake the
+ * proof domains below name; the transport is `@dor-tools/scaffold/server`'s
+ * `toolHost`. Never terminal output: printed bytes reach no host.
  *
- * **The announcement never mints a tool.** `port` selects among the ports the
- * scan already sees; an announced port that nothing bound frames nothing.
- *
- * Verb-multiplexed like OSC 633, so the contract can grow without burning
- * registry numbers. The payload is untrusted process output that reaches UI, so
- * it is sanitized and size-capped like OSC 9/99/777 (`docs/specs/alert.md`).
+ * Every field is untrusted text to a host: bounded, control-free, and never
+ * naming another machine. Environment-neutral: Node, a browser, or a host.
  */
 
 import { isRecord, sanitizeText } from './sanitize.js';
 
-/** Cap, in UTF-8 bytes, on the whole payload before parsing. A tool's
- *  announcement is a handful of fields; anything larger is a mistake or an
- *  attack, and JSON.parse on unbounded terminal output is not something to offer. */
+/** Where a host tells the processes it starts how to reach it. */
+export const TOOL_HOST_ENV = {
+  /** A Unix domain socket path, or a Windows named pipe. */
+  socket: 'DOR_TOOL_SOCKET',
+  /** The secret both ends prove over the other's nonce; never sent. */
+  token: 'DOR_TOOL_TOKEN',
+  /** The Session the process runs in. */
+  session: 'DOR_TOOL_SESSION',
+  /** A program that delivers one message, given as its one argument, for a
+   *  Tool that cannot open the socket. */
+  relay: 'DOR_TOOL_RELAY',
+} as const;
+
+/** The request method that carries a message. */
+export const TOOL_MESSAGE_METHOD = 'tool.message';
+/** HMAC-SHA256 domains of the handshake: the Tool proves the token over the
+ *  host's nonce under the first, the host over the Tool's under the second. */
+export const CHANNEL_CLIENT_PROOF = 'dor-control/client';
+export const CHANNEL_SERVER_PROOF = 'dor-control/server';
+
+/** Cap, in UTF-8 bytes, on a message's JSON, its `run` included. A message
+ *  is a handful of fields; anything larger is a mistake. */
 export const TOOL_PAYLOAD_LIMIT = 4096;
 /** Cap, in UTF-8 bytes, on `serve`'s `path` and `save` and `open`'s `path` and `fragment`. */
 const FIELD_LIMIT = 2048;
@@ -23,12 +41,20 @@ const FIELD_LIMIT = 2048;
 const NAME_LIMIT = 200;
 const KEY_ELEMENT_LIMIT = 512;
 const KEY_ELEMENTS_LIMIT = 8;
+/** A run's name: what a Tool makes fresh once per run. */
+const RUN_LIMIT = 64;
+const RUN = new RegExp(`^[A-Za-z0-9_-]{1,${RUN_LIMIT}}$`);
 
 const encoder = new TextEncoder();
 /** Whether `value` fits `limit` UTF-8 bytes; one past `limit` UTF-16 units
  *  cannot, so it is never encoded. */
 function withinBytes(value: string, limit: number): boolean {
   return value.length <= limit && encoder.encode(value).length <= limit;
+}
+
+/** Whether `value` can name a run. */
+export function validToolRun(value: unknown): value is string {
+  return typeof value === 'string' && RUN.test(value);
 }
 
 export type ToolAnnounce = {
@@ -46,7 +72,7 @@ export type ToolAnnounce = {
    *  cannot be resolved by killing either. */
   key: string[] | null;
   /** The run is safe to stop: its args alone restart it correctly, and on
-   *  the graceful-stop signal it may emit a `dehydrate` payload for fidelity
+   *  the graceful-stop signal it may send a `dehydrate` for fidelity
    *  (`docs/specs/dor-tool.md` -> Reaping). */
   dehydrate: boolean;
 };
@@ -71,27 +97,8 @@ function readKey(value: unknown): string[] | null {
   return elements;
 }
 
-/**
- * Split `<verb>;<json>` for one OSC 367 verb and parse its object payload.
- * Returns null for another verb, an oversized or malformed payload, or a
- * non-object — never throws, because this runs on arbitrary process output.
- */
-function parseToolPayload(content: string, verb: string): Record<string, unknown> | null {
-  if (!content.startsWith(`${verb};`)) return null;
-  const raw = content.slice(verb.length + 1);
-  if (raw.length === 0 || !withinBytes(raw, TOOL_PAYLOAD_LIMIT)) return null;
-  try {
-    const payload: unknown = JSON.parse(raw);
-    return isRecord(payload) ? payload : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Parse a `serve` announcement; `content` is everything after `367;`. */
-export function parseToolAnnounce(content: string): ToolAnnounce | null {
-  const record = parseToolPayload(content, 'serve');
-  if (!record || record.v !== 1) return null;
+/** A `serve` message's announcement; null when it says nothing actionable. */
+function readAnnounce(record: Record<string, unknown>): ToolAnnounce | null {
   const announce: ToolAnnounce = {
     port: readPort(record.port),
     ...(validToolServePath(record.path) ? { path: record.path } : {}),
@@ -100,14 +107,13 @@ export function parseToolAnnounce(content: string): ToolAnnounce | null {
     key: readKey(record.key),
     dehydrate: record.dehydrate === true,
   };
-  // An announcement that says nothing actionable is not an announcement. A
-  // stated `dehydrate`, either value, is actionable alone: a terminal-only
+  // A stated `dehydrate`, either value, is actionable alone: a terminal-only
   // Tool has no port, and `false` is how it withdraws.
   if (announce.port === null && announce.name === null && announce.key === null && typeof record.dehydrate !== 'boolean') return null;
   return announce;
 }
 
-/** Reject authority changes rather than trying to repair process output, and
+/** Reject authority changes rather than trying to repair a Tool's value, and
  *  a query naming `REHYDRATE_PARAM`, the host's own on the first load. */
 export function validToolServePath(value: unknown): value is string {
   return typeof value === 'string' && withinBytes(value, FIELD_LIMIT) && value.startsWith('/')
@@ -116,14 +122,6 @@ export function validToolServePath(value: unknown): value is string {
 }
 
 export interface ToolState { dirty: boolean }
-
-/** Parse a `state` report; `content` is everything after `367;`. State is
- * independent of serving metadata. Reject unsupported versions and non-booleans
- * rather than treating absent or invalid data as clean. */
-export function parseToolState(content: string): ToolState | null {
-  const record = parseToolPayload(content, 'state');
-  return record && record.v === 1 && typeof record.dirty === 'boolean' ? { dirty: record.dirty } : null;
-}
 
 /** Where an `open` shows its target: `preview`, the host's reusable preview
  *  pane; `self`, the sending Tool's own pane, the Tool interrupted and
@@ -165,14 +163,62 @@ export function validToolOpenPath(value: unknown): value is string {
     && (value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value)) && !CONTROLS.test(value);
 }
 
-/** Parse an `open` request; `content` is everything after `367;`. An absent
- * `place` is `new`, an absent `trusted` false; any other value refuses the whole. */
-export function parseToolOpen(content: string): ToolOpen | null {
-  const record = parseToolPayload(content, 'open');
-  if (!record || record.v !== 1 || !validToolOpenPath(record.path)) return null;
-  if (!validOpenFields(record.place, record.trusted, record.fragment)) return null;
+/** An `open`; an absent `place` is `new`, an absent `trusted` false; any other
+ *  value refuses the whole. */
+function readOpen(record: Record<string, unknown>): ToolOpen | null {
+  if (!validToolOpenPath(record.path) || !validOpenFields(record.place, record.trusted, record.fragment)) return null;
   return { path: record.path, place: (record.place ?? 'new') as ToolOpenPlacement, trusted: record.trusted === true,
     ...(record.fragment === undefined ? {} : { fragment: record.fragment as string }) };
+}
+
+export interface ToolDehydrate {
+  /** The `state` the Tool wrote, as JSON, and nothing else from its message;
+   *  absent when it kept nothing (`{"v":1,"verb":"dehydrate"}`). */
+  state?: string;
+}
+
+/** One message as a host reads it: the run that sent it and what it says. */
+export type ToolMessage = { run: string } & (
+  | { verb: 'serve'; announce: ToolAnnounce }
+  | { verb: 'state'; state: ToolState }
+  | { verb: 'open'; open: ToolOpen }
+  | { verb: 'dehydrate'; dehydrate: ToolDehydrate }
+);
+
+/**
+ * A host's reading of a `TOOL_MESSAGE_METHOD` request's `params`: null for
+ * anything but a v1 message naming its run and a known verb, of at most
+ * `TOOL_PAYLOAD_LIMIT` bytes — an unknown verb or version is ignored, never
+ * an error. A `serve` keeps each valid field; any other verb is refused whole
+ * on an invalid one. Never throws.
+ */
+export function parseToolMessage(params: unknown): ToolMessage | null {
+  if (!isRecord(params) || params.v !== 1 || !validToolRun(params.run)) return null;
+  let json: string;
+  try { json = JSON.stringify(params); } catch { return null; }
+  if (!withinBytes(json, TOOL_PAYLOAD_LIMIT)) return null;
+  const run = params.run;
+  switch (params.verb) {
+    case 'serve': { const announce = readAnnounce(params); return announce && { run, verb: 'serve', announce }; }
+    // Unknown is not clean: only a boolean reports.
+    case 'state': return typeof params.dirty === 'boolean' ? { run, verb: 'state', state: { dirty: params.dirty } } : null;
+    case 'open': { const open = readOpen(params); return open && { run, verb: 'open', open }; }
+    // The state is the Tool's own business, handed back whole.
+    case 'dehydrate':
+      if (params.state === null) return null;
+      return { run, verb: 'dehydrate', dehydrate: params.state === undefined ? {} : { state: JSON.stringify(params.state) } };
+    default: return null;
+  }
+}
+
+/** A message as a Tool builds it, before its transport adds the `run`. */
+export type ToolMessageBody = { v: 1; verb: ToolMessage['verb'] } & Record<string, unknown>;
+
+/** `body`, refused when the host would drop it for its size: measured with
+ *  the longest `run` a transport adds. */
+function message(body: ToolMessageBody): ToolMessageBody {
+  if (!withinBytes(JSON.stringify({ ...body, run: 'r'.repeat(RUN_LIMIT) }), TOOL_PAYLOAD_LIMIT)) throw new RangeError('Tool message exceeds its serialized size limit');
+  return body;
 }
 
 export interface ServeOptions {
@@ -183,18 +229,18 @@ export interface ServeOptions {
   /** The same-origin path on `port` the host POSTs a save request to. Put an
    *  unguessable token in it: any local page can reach a loopback port. */
   save?: string;
-  /** Safe to stop: args alone restart this run, and it may emit
-   *  `dehydrateSequence` on the graceful-stop signal (Ctrl+C / `SIGINT`). */
+  /** Safe to stop: args alone restart this run, and it may send a
+   *  `dehydrateMessage` on the graceful-stop signal (Ctrl+C / `SIGINT`). */
   dehydrate?: boolean;
   /** Re-key this run's own Surface; never dedupes (`ToolAnnounce.key`). */
   key?: string[];
 }
 
-/** The `serve` announcement a Tool writes once its server listens: the port to
+/** The `serve` message a Tool sends once its server listens: the port to
  * frame and, optionally, the same-origin path to open on it, whether the host
  * may stop it while idle, and a runtime re-key. Throws on a value the host
  * would ignore. */
-export function serveSequence({ port, path, save, dehydrate, key }: ServeOptions): string {
+export function serveMessage({ port, path, save, dehydrate, key }: ServeOptions): ToolMessageBody {
   if (port !== undefined && readPort(port) === null) throw new RangeError(`not a TCP port: ${port}`);
   if (path !== undefined && (port === undefined || !validToolServePath(path))) throw new RangeError(`not a same-origin path: ${JSON.stringify(path)}`);
   if (save !== undefined && (port === undefined || !validToolServePath(save))) throw new RangeError(`not a same-origin save path: ${JSON.stringify(save)}`);
@@ -202,64 +248,38 @@ export function serveSequence({ port, path, save, dehydrate, key }: ServeOptions
   // The host drops a whole key on one bad element and cleans the rest, so only
   // a key it reads back unchanged is written.
   if (key !== undefined && readKey(key)?.every((element, i) => element === key[i]) !== true) throw new RangeError(`not a Tool key: ${JSON.stringify(key)}`);
-  if (port === undefined && dehydrate === undefined && key === undefined) throw new RangeError('a serve announcement must state a port, a key, or dehydrate');
-  return sequence('serve', {
-    ...(port !== undefined ? { port } : {}), ...(path !== undefined ? { path } : {}),
-    ...(save !== undefined ? { save } : {}),
-    ...(dehydrate !== undefined ? { dehydrate } : {}),
-    ...(key !== undefined ? { key } : {}), v: 1,
-  });
+  if (port === undefined && dehydrate === undefined && key === undefined) throw new RangeError('a serve message must state a port, a key, or dehydrate');
+  // JSON drops the undefined fields.
+  return message({ v: 1, verb: 'serve', port, path, save, dehydrate, key });
 }
 
-/** The `state` report a Tool writes whenever its unsaved state changes. */
-export function stateSequence({ dirty }: ToolState): string {
+/** The `state` message a Tool sends whenever its unsaved state changes. */
+export function stateMessage({ dirty }: ToolState): ToolMessageBody {
   if (typeof dirty !== 'boolean') throw new TypeError('dirty must be a boolean');
-  return sequence('state', { v: 1, dirty });
+  return message({ v: 1, verb: 'state', dirty });
 }
 
-/** The `open` request a Tool writes to show `path` in the preview pane, in
+/** The `open` message a Tool sends to show `path` in the preview pane, in
  * place of itself, or in another pane (`place`), `trusted` only for a file the
- * user picked in its page. The host answers nothing. Throws on values it would
- * ignore. */
-export function openSequence({ path, place, trusted, fragment }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>): string {
+ * user picked in its page. Throws on values the host would ignore. */
+/** What a Tool asks to open: a path, the rest defaulted as `parseToolMessage` reads them. */
+export type ToolOpenRequest = Pick<ToolOpen, 'path'> & Partial<ToolOpen>;
+
+export function openMessage({ path, place, trusted, fragment }: ToolOpenRequest): ToolMessageBody {
   if (!validToolOpenPath(path)) throw new RangeError(`not an absolute path: ${JSON.stringify(path)}`);
   if (!validOpenFields(place, trusted, fragment)) throw new TypeError('invalid open place, trusted, or fragment');
-  // JSON drops the undefined fields.
-  return sequence('open', { v: 1, path, place, trusted, fragment });
+  return message({ v: 1, verb: 'open', path, place, trusted, fragment });
 }
 
-export interface ToolDehydrate {
-  /** The `state` the Tool wrote, as JSON, and nothing else from its message;
-   *  absent when it kept nothing (`{"v":1}`). */
-  state?: string;
-}
-
-/** Parse a `dehydrate` payload; `content` is everything after `367;`. The host
- * checks only its version, bound, and a present `state` not `null`: the state
- * is the Tool's own business, handed back whole (`docs/specs/dor-tool.md` ->
- * Reaping). */
-export function parseToolDehydrate(content: string): ToolDehydrate | null {
-  const record = parseToolPayload(content, 'dehydrate');
-  if (!record || record.v !== 1 || record.state === null) return null;
-  return record.state === undefined ? {} : { state: JSON.stringify(record.state) };
-}
-
-/** The `dehydrate` payload a Tool writes on the graceful-stop signal, just
+/** The `dehydrate` message a Tool sends on the graceful-stop signal, just
  * before it exits: small JSON it reads back with `readRehydrateParam` when the
  * host restarts it, or, with no `state`, word that it kept nothing. Never a
  * document — the host drops one past its limit, so this throws instead. */
-export function dehydrateSequence(state?: unknown): string {
+export function dehydrateMessage(state?: unknown): ToolMessageBody {
   if (state === null) throw new TypeError('dehydrate state must be a JSON value other than null');
-  if (state === undefined) return sequence('dehydrate', { v: 1 });
+  if (state === undefined) return message({ v: 1, verb: 'dehydrate' });
   if (rehydrateValue({ v: 1, state }) === null) throw new RangeError('dehydrate state exceeds its encoded size limit');
-  return sequence('dehydrate', { v: 1, state }, escapeC1);
-}
-
-/** JSON leaves DEL and the C1 controls raw, and a C1 ST inside a string would
- *  end the sequence early; the state is the Tool's own, so escape rather than
- *  refuse (docs/specs/dor-tool.rationale.md -> OSC 367). */
-function escapeC1(raw: string): string {
-  return raw.replace(/[\u007f-\u009f]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return message({ v: 1, verb: 'dehydrate', state });
 }
 
 /** What a rehydrated Tool's page was handed in its first request's
@@ -372,12 +392,4 @@ export function toolSaveReply({ dirty, error }: ToolSaveReply): string {
   const body = JSON.stringify({ v: 1, dirty, ...(error === undefined ? {} : { error }) });
   if (!withinBytes(body, TOOL_SAVE_REPLY_LIMIT)) throw new RangeError('save reply exceeds its size limit');
   return body;
-}
-
-function sequence(verb: string, payload: object, encode: (raw: string) => string = raw => raw): string {
-  // JSON escaping can expand a field beyond its own bound. The host caps the
-  // serialized payload before parsing, so never emit a sequence it will ignore.
-  const raw = encode(JSON.stringify(payload));
-  if (!withinBytes(raw, TOOL_PAYLOAD_LIMIT)) throw new RangeError('Tool payload exceeds its serialized size limit');
-  return `\x1b]367;${verb};${raw}\x07`;
 }

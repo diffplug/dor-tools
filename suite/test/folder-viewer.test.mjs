@@ -7,9 +7,10 @@ import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, test } from 'node:test';
-import { folderDehydrateSequence, oscOpen, readFolderViewState, startFolderViewer } from '../dist/folder-viewer.js';
-import { parseToolDehydrate, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, TOOL_PAYLOAD_LIMIT } from '@dor-tools/api/osc';
+import { folderDehydrateState, hostOpen, readFolderViewState, startFolderViewer } from '../dist/folder-viewer.js';
+import { dehydrateMessage, openMessage, parseToolMessage, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl } from '@dor-tools/api/protocol';
 import { folderViewerPage } from '../dist/folder-viewer-page.js';
+import { fakeHost } from '../../scaffold/test/fake-host.mjs';
 
 const posixOnly = { skip: process.platform === 'win32' ? 'POSIX file names and symlinks' : false };
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'";
@@ -420,30 +421,21 @@ test('the page\'s Enter waits for a select in flight as a double-click does', as
   assert.deepEqual(page.sent(), ['select a.txt', 'activate a.txt']);
 });
 
-test('writes each open as OSC 367, and answers an error for a path the host would refuse', async () => {
-  const written = [];
-  const open = oscOpen(text => written.push(text));
+test('sends each open to the host, and answers an error for a path the host would refuse or an open no host took', async () => {
+  const sent = [];
+  // As `toolHost` does, the message is built, and so bounded, before it is sent.
+  const open = hostOpen({ open: request => { openMessage(request); sent.push(request); return Promise.resolve(true); } });
   assert.deepEqual(await open('/x/a.txt', true), { ok: true, status: 'sent' });
-  assert.equal(written.length, 1);
-  assert.match(written[0], /^\u001b]367;open;/);
-  for (const path of ['/x/line\nbreak.txt', '\\\\server\\share\\a.txt', '/' + 'a'.repeat(2048)]) {
+  assert.deepEqual(sent, [{ path: '/x/a.txt', place: 'preview', trusted: true }]);
+  for (const path of ['/x/line\nbreak.txt', '\\\\server\\share\\a.txt', '/' + 'a'.repeat(2048), '/' + '"'.repeat(2047), 'C:' + '\\'.repeat(2046)]) {
     const result = await open(path, false);
     assert.equal(result.ok, false, path);
     assert.match(result.error, /^Cannot open /);
   }
-  assert.equal(written.length, 1);
-});
-
-
-test('answers a page-visible error when JSON escaping makes an open payload too large', async () => {
-  const written = [];
-  const open = oscOpen(text => written.push(text));
-  for (const path of ['/' + '"'.repeat(2047), 'C:' + '\\'.repeat(2046)]) {
-    const result = await open(path, false);
-    assert.equal(result.ok, false);
-    assert.match(result.error, /^Cannot open /);
-  }
-  assert.deepEqual(written, []);
+  assert.equal(sent.length, 1);
+  const refused = await hostOpen({ open: async () => false })('/x/a.txt', false);
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /^No host took /);
 });
 
 test('restores the view it is handed, parents first, selecting without a preview', async () => {
@@ -487,58 +479,49 @@ test('keeps the view the page reports, as relative paths only, and serves it bac
 
 test('its dehydrate payload round-trips, dropping expansions until it fits the host bound', () => {
   const state = { expanded: ['src', 'src/lib'], selected: 'README.md', showIgnored: false };
-  const content = sequence => /^\u001b]367;(.*)\u0007$/s.exec(sequence)[1];
-  // The parameter the host builds from the state the Tool's sequence kept.
-  const param = sequence => new URL(rehydrateUrl('http://127.0.0.1:1/', parseToolDehydrate(content(sequence)))).searchParams.get(REHYDRATE_PARAM);
-  assert.deepEqual(readFolderViewState(readRehydrateParam(param(folderDehydrateSequence(state))).state), state);
+  // The parameter the host builds from the state the Tool's message kept.
+  const param = kept => new URL(rehydrateUrl('http://127.0.0.1:1/', parseToolMessage({ ...dehydrateMessage(kept), run: 'r' }).dehydrate)).searchParams.get(REHYDRATE_PARAM);
+  assert.deepEqual(readFolderViewState(readRehydrateParam(param(folderDehydrateState(state))).state), state);
   // Names of two-byte characters: the parameter's 3,072 bytes bite before the payload's 4,096.
   const many = { ...state, expanded: Array.from({ length: 256 }, (_, i) => `dir-${i}/${'\u00e9'.repeat(30)}`) };
-  const sequence = folderDehydrateSequence(many);
-  assert.ok(sequence.length <= TOOL_PAYLOAD_LIMIT + 32);
-  assert.ok(param(sequence).length <= REHYDRATE_PARAM_LIMIT);
-  const restored = readRehydrateParam(param(sequence)).state;
+  const kept = folderDehydrateState(many);
+  assert.ok(param(kept).length <= REHYDRATE_PARAM_LIMIT);
+  const restored = readRehydrateParam(param(kept)).state;
   assert.ok(restored.expanded.length > 0 && restored.expanded.length < 256);
   assert.deepEqual(restored.expanded, many.expanded.slice(0, restored.expanded.length));
 });
 
-/** `dor __view-folder` as a real process: what it prints, until it exits. */
-function viewerProcess(dir) {
+/** `dor __view-folder` as a real process, under a host of its own. */
+async function viewerProcess(dir) {
   const runtime = pathToFileURL(join(import.meta.dirname, '../dist/runtime.js')).href;
   const script = `const { runFolderViewer } = await import(${JSON.stringify(runtime)}); process.stdout.write(await runFolderViewer(${JSON.stringify(dir)}));`;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
-  let output = '';
-  child.stdout.on('data', chunk => { output += chunk; });
+  const host = await fakeHost();
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...host.env } });
   const exited = new Promise(resolve => child.on('exit', resolve));
-  const announced = new Promise((resolve, reject) => {
-    const check = () => {
-      const serve = /\u001b]367;serve;([^\u0007]*)\u0007/.exec(output);
-      if (serve) { child.stdout.off('data', check); resolve(JSON.parse(serve[1])); }
-    };
-    child.stdout.on('data', check);
-    child.on('exit', () => reject(new Error(`exited before announcing: ${output}`)));
-  });
-  return { child, exited, announced, output: () => output };
+  const announced = host.message(message => message.verb === 'serve');
+  /** The `dehydrate` the run sent, once it exited. */
+  const dehydrated = async () => { await exited; await host.close(); return host.messages().find(message => message.verb === 'dehydrate'); };
+  return { child, announced, dehydrated };
 }
 
 test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and reopens from it', { skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
   await files({ src: null, 'src/lib': null, 'src/lib/a.ts': '' });
-  const first = viewerProcess(root);
+  const first = await viewerProcess(root);
   const serve = await first.announced;
   assert.equal(serve.dehydrate, true);
   const viewer = { port: serve.port, path: serve.path };
   const view = { expanded: ['src', 'src/lib'], selected: 'src/lib/a.ts', showIgnored: false };
   assert.equal((await post(viewer, 'state', view)).status, 200);
   first.child.kill('SIGINT');
-  await first.exited;
-  const payload = /\u001b]367;dehydrate;([^\u0007]*)\u0007/.exec(first.output())?.[1];
-  assert.ok(payload, first.output());
-  assert.deepEqual(JSON.parse(payload), { v: 1, state: view });
+  const sent = await first.dehydrated();
+  assert.deepEqual(sent?.state, view);
+  const payload = JSON.stringify({ v: 1, state: sent.state });
 
   // Rehydrated: the view its page's first request was handed; anything else
   // it cannot read starts collapsed, and so does a later request's.
   const handed = (path, held) => `${path}?rehydrate=${Buffer.from(held).toString('base64url')}`;
   for (const [first, expected] of [[handed, view], [path => handed(path, 'garbage'), null], [path => `${path}?rehydrate=`, null], [path => path, null]]) {
-    const next = viewerProcess(root);
+    const next = await viewerProcess(root);
     try {
       const announced = await next.announced;
       const page = { port: announced.port, path: announced.path };
@@ -548,10 +531,10 @@ test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and
       assert.deepEqual(JSON.parse(state.body), expected);
     } finally {
       next.child.kill('SIGINT');
-      await next.exited;
     }
     // One left collapsed says, as it stops, that it kept nothing.
-    if (expected === null) assert.match(next.output(), /\u001b]367;dehydrate;\{"v":1\}\u0007/);
+    const said = await next.dehydrated();
+    if (expected === null) assert.deepEqual(parseToolMessage(said).dehydrate, {});
   }
 });
 

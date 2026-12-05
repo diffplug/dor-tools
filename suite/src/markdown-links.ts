@@ -1,4 +1,4 @@
-import { validToolFragment } from '@dor-tools/api/osc';
+import { validToolFragment } from '@dor-tools/api/protocol';
 import { CONTROLS, isUncOrDevicePath } from '@dor-tools/scaffold/shared';
 import { DRIVE } from './file-viewer-format.js';
 

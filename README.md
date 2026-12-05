@@ -54,7 +54,7 @@ tools:
     from: notes-tool
 ```
 
-A Tool can also tell Dormouse things while it runs, by printing short escape sequences:
+A Tool can also tell Dormouse things while it runs, over a local channel Dormouse names in the Tool's environment:
 
 | It says | Dormouse then |
 | - | - |
@@ -63,7 +63,7 @@ A Tool can also tell Dormouse things while it runs, by printing short escape seq
 | open this file | opens it as `dor open` would |
 | it can be restarted from its arguments | stops it after a while out of sight, and starts it again when shown |
 
-`dor skill tools` prints the full guide, with every sequence and the loop for changing a running Tool. It is written for a coding agent.
+`dor skill tools` prints the full guide, with every message and the loop for changing a running Tool. It is written for a coding agent.
 
 [`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages. It is a draft for 0.1.
 
@@ -71,7 +71,7 @@ A Tool can also tell Dormouse things while it runs, by printing short escape seq
 
 | Package | Folder | What it is |
 | - | - | - |
-| `@dor-tools/api` | [`api/`](api/README.md) | The Tool protocol (OSC 367), for Tools and for the hosts that run them. No runtime dependencies. |
+| `@dor-tools/api` | [`api/`](api/README.md) | The Tool protocol, for Tools and for the hosts that run them. No runtime dependencies. |
 | `@dor-tools/scaffold` | [`scaffold/`](scaffold/README.md) | Helpers for building a Tool on `api`: the loopback server under a capability URL, the save relay, the page's theme. Depends only on `api`. |
 | `@dor-tools/suite` | [`suite/`](suite/README.md) | The file, code, and folder Tools that Dormouse bundles as `builtin:file`, `builtin:code`, and `builtin:folder`, built on `scaffold`. |
 

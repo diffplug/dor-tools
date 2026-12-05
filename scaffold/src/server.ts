@@ -4,10 +4,12 @@ import { open, type FileHandle } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import * as nodePath from 'node:path';
 import { allowsToolRequest } from './loopback-guard.js';
-import { HttpError, mediaType, parseJsonBody, responseHeaders, toolAnnouncement } from './http.js';
+import { HttpError, mediaType, parseJsonBody, responseHeaders, toolTitle } from './http.js';
+import { toolHost, type ToolHost } from './tool-host.js';
 
 export { saveFileOperations, type SaveFileOperations } from './atomic-save.js';
 export { localRealpath, NonLocalPathError } from './local-path.js';
+export { toolHost, type ToolHost } from './tool-host.js';
 
 const TEXT = 'text/plain; charset=utf-8';
 
@@ -111,25 +113,26 @@ export async function startToolServer({ csp, post = false, hostSave = false, chu
   };
 }
 
-/** Stops `tool` on SIGINT or SIGTERM, and returns what the Tool prints for
- * its caller: an OSC 2 `title`, when it has one, and the OSC 367 `serve`
- * announcement (`toolAnnouncement`). With `dehydrate`, the Tool declares itself
- * safe to stop and writes that sequence on the way out
- * (docs/specs/dor-tool.md -> Reaping). */
-export function announceTool(
+/** Tells `host` which page `tool` serves, and stops `tool` on SIGINT or
+ * SIGTERM; answers what the Tool prints for its caller, its OSC 2 `title`
+ * when it has one. With `dehydrate`, the Tool declares itself safe to stop
+ * (docs/specs/dor-tool.md -> Reaping) and, on the way out, sends the state it
+ * answers and waits for the host to take it before it exits, so the state
+ * reaches the host ahead of the prompt the exit brings. */
+export async function announceTool(
   tool: { port: number; path: string; save?: string; close(): Promise<void> },
   title?: string,
-  { dehydrate }: { dehydrate?: () => string } = {},
-): string {
+  { dehydrate, host = toolHost() }: { dehydrate?: () => unknown; host?: ToolHost } = {},
+): Promise<string> {
   const stop = () => {
-    // Fidelity, never correctness: a state that cannot be written is dropped,
+    // Fidelity, never correctness: a state that cannot be sent is dropped,
     // and the stop goes on.
-    let sequence: string | null = null;
-    try { sequence = dehydrate?.() ?? null; } catch { /* restart from args */ }
-    if (sequence) process.stdout.write(sequence);
-    void tool.close().then(() => { process.exitCode = 0; });
+    let said: Promise<unknown> = Promise.resolve();
+    try { if (dehydrate) said = host.dehydrate(dehydrate()); } catch { /* restart from args */ }
+    void said.then(() => tool.close()).then(() => { process.exitCode = 0; });
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
-  return toolAnnouncement(tool, title, { dehydrate: dehydrate !== undefined });
+  await host.serve({ port: tool.port, path: tool.path, save: tool.save, dehydrate: dehydrate ? true : undefined });
+  return title === undefined ? '' : toolTitle(title);
 }

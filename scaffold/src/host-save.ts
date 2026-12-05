@@ -1,4 +1,4 @@
-import type { ToolSaveReply } from '@dor-tools/api/osc';
+import type { ToolSaveReply } from '@dor-tools/api/protocol';
 import { HttpError } from './http.js';
 
 /** The route a Tool announces as its `save` path, under its capability prefix. */

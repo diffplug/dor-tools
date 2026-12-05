@@ -3,11 +3,11 @@ import { lstat, opendir } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { dirname, join, relative, sep } from 'node:path';
 import ignore from 'ignore';
-import { dehydrateSequence, openSequence, readRehydrateParam, REHYDRATE_PARAM, validToolOpenPath } from '@dor-tools/api/osc';
+import { dehydrateMessage, readRehydrateParam, REHYDRATE_PARAM } from '@dor-tools/api/protocol';
 import { byDisplayOrder, FOLDER_BODY_LIMIT, FOLDER_CSP, folderViewerPage } from './folder-viewer-page.js';
 import { viewerAsset } from './viewer-assets.js';
 import { readUpTo } from './editable-file.js';
-import { announceTool, isInsideRoot, localRealpath, openRegularFile, readJsonBody, reply, resolveInside, startToolServer } from '@dor-tools/scaffold/server';
+import { announceTool, isInsideRoot, localRealpath, openRegularFile, readJsonBody, reply, resolveInside, startToolServer, toolHost, type ToolHost } from '@dor-tools/scaffold/server';
 import { HttpError, pathSegments } from '@dor-tools/scaffold/shared';
 import { viewerTitle } from './file-viewer-format.js';
 
@@ -96,12 +96,14 @@ export function readFolderViewState(value: unknown): FolderViewState | null {
   };
 }
 
-/** The view state as a `dehydrate` sequence, dropping the last expansions
+/** The view state as a `dehydrate` sends it, dropping the last expansions
  * until it fits the host's bound: fidelity, never correctness. */
-export function folderDehydrateSequence(state: FolderViewState): string {
+export function folderDehydrateState(state: FolderViewState): FolderViewState {
   for (let keep = state.expanded.length; ; keep = Math.floor(keep / 2)) {
+    const kept = { ...state, expanded: state.expanded.slice(0, keep) };
     try {
-      return dehydrateSequence({ ...state, expanded: state.expanded.slice(0, keep) });
+      dehydrateMessage(kept);
+      return kept;
     } catch (error) {
       if (!(error instanceof RangeError) || keep === 0) throw error;
     }
@@ -240,40 +242,39 @@ export async function startFolderViewer(
 }
 
 /** The `dor __view-folder <dir>` entry: starts the viewer, which outlives the
- * call, and returns its title and OSC 367 announcement for the caller to print.
- * Select and activate write OSC 367 `open` to this Tool's terminal, in the
- * order the page sends them; the host answers nothing, showing a failure in
- * the preview slot. It is safe to stop: on Ctrl+C it writes its view as a
- * `dehydrate` payload, and a rehydrated run reopens as it was from the
+ * call, tells the host its page, and returns its title for the caller to
+ * print. Select and activate send `open` to the host, in the order the page
+ * sends them. It is safe to stop: on Ctrl+C it sends its view as its
+ * `dehydrate` state, and a rehydrated run reopens as it was from the
  * `rehydrate` parameter of its page's first request; anything else starts
  * collapsed. */
 export async function runFolderViewer(dir: string): Promise<string> {
-  const viewer = await startFolderViewer(dir, { open: oscOpen(text => process.stdout.write(text)) });
+  const host = toolHost();
+  const viewer = await startFolderViewer(dir, { open: hostOpen(host) });
   return announceTool(viewer, viewerTitle(viewer.root), {
+    host,
     dehydrate: () => {
       const view = viewer.viewState();
       // With no view reported, it says it kept nothing, so a navigation never waits.
-      return view ? folderDehydrateSequence(view) : dehydrateSequence();
+      return view ? folderDehydrateState(view) : undefined;
     },
   });
 }
 
-/** Writes each open as an OSC 367 `open`. A path the host would refuse (a
- * control character, a UNC root, over the length limit) answers an error the
- * page shows, rather than throwing into a 500. */
-export function oscOpen(write: (text: string) => void): FolderOpen {
+/** Sends each open to the host. A path the host would refuse (a control
+ * character, a UNC root, over the length limit), or an open no host took,
+ * answers an error the page shows, rather than throwing into a 500. */
+export function hostOpen(host: Pick<ToolHost, 'open'>): FolderOpen {
   return async (path, preview) => {
-    let sequence: string;
+    let sent: Promise<boolean>;
     try {
-      if (!validToolOpenPath(path)) throw new RangeError('invalid Tool open path');
       // The user picked this path in the listing.
-      sequence = openSequence({ path, place: preview ? 'preview' : 'new', trusted: true });
+      sent = host.open({ path, place: preview ? 'preview' : 'new', trusted: true });
     } catch {
       // A field can fit its own bound while JSON escaping exceeds the host's
-      // serialized payload cap. Report that refusal to the page without a write.
+      // serialized message cap.
       return { ok: false, error: `Cannot open ${JSON.stringify(path)} from a Tool` };
     }
-    write(sequence);
-    return { ok: true, status: 'sent' };
+    return await sent ? { ok: true, status: 'sent' } : { ok: false, error: `No host took the open of ${JSON.stringify(path)}` };
   };
 }

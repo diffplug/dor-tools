@@ -8,10 +8,10 @@ import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { parseToolAnnounce } from '@dor-tools/api/osc';
+import { parseToolMessage } from '@dor-tools/api/protocol';
 import { startFileViewer } from '../dist/file-viewer.js';
 import { startFolderViewer } from '../dist/folder-viewer.js';
-import { toolAnnouncement } from '@dor-tools/scaffold/shared';
+import { fakeHost } from '../../scaffold/test/fake-host.mjs';
 import { builtinHandler, fileViewerFormat, viewerTitle } from '../dist/file-viewer-format.js';
 
 let root;
@@ -77,7 +77,7 @@ test('editor saves require same-origin POST and a matching revision, and serve o
 
 test('an editable viewer announces save; a view-only file and the folder viewer refuse it', async () => {
   const text = await start('notes.txt', 'text\n');
-  assert.equal(parseToolAnnounce(toolAnnouncement(text, viewerTitle(text.target)).split('\x1b]367;')[1].slice(0, -1)).save, text.path.replace(/view$/, 'host-save'));
+  assert.equal(text.save, text.path.replace(/view$/, 'host-save'));
   const html = await start('page.html', '<h1>hi</h1>');
   assert.equal(html.save, undefined);
   assert.equal((await post(html, html.path.replace(/file\/.*$/, 'host-save'), { v: 1 }, '')).status, 403);
@@ -434,20 +434,21 @@ test('a PNG or JPEG whose header declares more pixels than the editor takes open
   }
 });
 
-/** Runs `runFileViewer` on `file` in a child, as `dor __view-file` does;
- * resolves once it announces. */
+/** Runs `runFileViewer` on `file` in a child, as `dor __view-file` does,
+ * under a host of its own; resolves once it announces. */
 async function runViewer(file) {
   const dist = name => JSON.stringify(pathToFileURL(join(import.meta.dirname, '../dist', name)).href);
   const script = `const { runFileViewer } = await import(${dist('runtime.js')}); const { fileViewerFormat } = await import(${dist('file-viewer-format.js')});`
     + ` process.stdout.write(await runFileViewer(${JSON.stringify(file)}, fileViewerFormat));`;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const run = { child, output: '', exited: once(child, 'exit') };
+  const host = await fakeHost();
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...host.env } });
+  const run = { child, host, output: '', exited: once(child, 'exit').finally(() => host.close()) };
   child.stdout.on('data', chunk => { run.output += chunk; });
-  while (!/\u001b]367;serve;[^\u0007]*\u0007/.test(run.output) && child.exitCode === null) await new Promise(resolve => setTimeout(resolve, 20));
-  run.serve = parseToolAnnounce(/\u001b]367;(serve;[^\u0007]*)\u0007/.exec(run.output)?.[1]);
+  run.serve = parseToolMessage(await host.message(message => message.verb === 'serve')).announce;
   return run;
 }
-const payloadOf = output => /\u001b]367;dehydrate;([^\u0007]*)\u0007/.exec(output)?.[1];
+/** The `dehydrate` message the run sent, or undefined. */
+const dehydrateOf = run => run.host.messages().find(message => message.verb === 'dehydrate');
 
 test('a real file viewer declares itself safe to stop, and writes a payload holding nothing on the way out', { timeout: 10_000, skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
   const file = join(root, 'notes.txt');
@@ -457,8 +458,8 @@ test('a real file viewer declares itself safe to stop, and writes a payload hold
     run.child.kill();
     await run.exited;
     assert.equal(run.serve.dehydrate, true, run.output);
-    // Written at once, so a navigation away does not wait for one: it kept nothing.
-    assert.deepEqual(JSON.parse(payloadOf(run.output)), { v: 1 });
+    // Sent at once, so a navigation away does not wait for one: it kept nothing.
+    assert.deepEqual(parseToolMessage(dehydrateOf(run)).dehydrate, {});
   } finally { run.child.kill(); }
 });
 
@@ -481,8 +482,9 @@ test('a Markdown viewer takes its position and heading from its first page reque
     assert.equal((await post({ port: navigated.serve.port, path: navigated.serve.path }, 'position', { mode: 'rich-text', top: 300 })).status, 200);
     navigated.child.kill('SIGINT');
     await navigated.exited;
-    payload = payloadOf(navigated.output);
-    assert.deepEqual(JSON.parse(payload), { v: 1, state: { mode: 'rich-text', top: 300 } });
+    const { state } = dehydrateOf(navigated);
+    payload = JSON.stringify({ v: 1, state });
+    assert.deepEqual(state, { mode: 'rich-text', top: 300 });
   } finally { navigated.child.kill(); }
   // After a reap the payload comes back the same way, beside the page's own query.
   const reaped = await runViewer(file);

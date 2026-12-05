@@ -1,7 +1,7 @@
 {
   "name": "@dor-tools/api",
   "version": "0.1.1",
-  "description": "The Dor Tool integration protocol: OSC 367 announcements, for Tools and the hosts that run them.",
+  "description": "The Dor Tool integration protocol: the messages a Tool sends its host, for Tools and the hosts that run them.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -12,9 +12,9 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./osc": {
-      "types": "./dist/osc.d.ts",
-      "default": "./dist/osc.js"
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "default": "./dist/protocol.js"
     }
   },
   "files": [
