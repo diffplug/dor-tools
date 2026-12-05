@@ -133,6 +133,6 @@ export async function announceTool(
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
-  await host.serve({ port: tool.port, path: tool.path, save: tool.save, dehydrate: dehydrate !== undefined || undefined });
+  await host.serve({ port: tool.port, path: tool.path, save: tool.save, dehydrate: dehydrate ? true : undefined });
   return title === undefined ? '' : toolTitle(title);
 }

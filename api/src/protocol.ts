@@ -42,7 +42,8 @@ const NAME_LIMIT = 200;
 const KEY_ELEMENT_LIMIT = 512;
 const KEY_ELEMENTS_LIMIT = 8;
 /** A run's name: what a Tool makes fresh once per run. */
-const RUN = /^[A-Za-z0-9_-]{1,64}$/;
+const RUN_LIMIT = 64;
+const RUN = new RegExp(`^[A-Za-z0-9_-]{1,${RUN_LIMIT}}$`);
 
 const encoder = new TextEncoder();
 /** Whether `value` fits `limit` UTF-8 bytes; one past `limit` UTF-16 units
@@ -216,7 +217,7 @@ export type ToolMessageBody = { v: 1; verb: ToolMessage['verb'] } & Record<strin
 /** `body`, refused when the host would drop it for its size: measured with
  *  the longest `run` a transport adds. */
 function message(body: ToolMessageBody): ToolMessageBody {
-  if (!withinBytes(JSON.stringify({ ...body, run: 'r'.repeat(64) }), TOOL_PAYLOAD_LIMIT)) throw new RangeError('Tool message exceeds its serialized size limit');
+  if (!withinBytes(JSON.stringify({ ...body, run: 'r'.repeat(RUN_LIMIT) }), TOOL_PAYLOAD_LIMIT)) throw new RangeError('Tool message exceeds its serialized size limit');
   return body;
 }
 
@@ -261,7 +262,10 @@ export function stateMessage({ dirty }: ToolState): ToolMessageBody {
 /** The `open` message a Tool sends to show `path` in the preview pane, in
  * place of itself, or in another pane (`place`), `trusted` only for a file the
  * user picked in its page. Throws on values the host would ignore. */
-export function openMessage({ path, place, trusted, fragment }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>): ToolMessageBody {
+/** What a Tool asks to open: a path, the rest defaulted as `parseToolMessage` reads them. */
+export type ToolOpenRequest = Pick<ToolOpen, 'path'> & Partial<ToolOpen>;
+
+export function openMessage({ path, place, trusted, fragment }: ToolOpenRequest): ToolMessageBody {
   if (!validToolOpenPath(path)) throw new RangeError(`not an absolute path: ${JSON.stringify(path)}`);
   if (!validOpenFields(place, trusted, fragment)) throw new TypeError('invalid open place, trusted, or fragment');
   return message({ v: 1, verb: 'open', path, place, trusted, fragment });

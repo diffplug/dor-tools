@@ -447,8 +447,8 @@ async function runViewer(file) {
   run.serve = parseToolMessage(await host.message(message => message.verb === 'serve')).announce;
   return run;
 }
-/** The state of the `dehydrate` the run sent, or undefined. */
-const payloadOf = run => run.host.messages().find(message => message.verb === 'dehydrate');
+/** The `dehydrate` message the run sent, or undefined. */
+const dehydrateOf = run => run.host.messages().find(message => message.verb === 'dehydrate');
 
 test('a real file viewer declares itself safe to stop, and writes a payload holding nothing on the way out', { timeout: 10_000, skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
   const file = join(root, 'notes.txt');
@@ -459,7 +459,7 @@ test('a real file viewer declares itself safe to stop, and writes a payload hold
     await run.exited;
     assert.equal(run.serve.dehydrate, true, run.output);
     // Sent at once, so a navigation away does not wait for one: it kept nothing.
-    assert.deepEqual(parseToolMessage(payloadOf(run)).dehydrate, {});
+    assert.deepEqual(parseToolMessage(dehydrateOf(run)).dehydrate, {});
   } finally { run.child.kill(); }
 });
 
@@ -482,8 +482,9 @@ test('a Markdown viewer takes its position and heading from its first page reque
     assert.equal((await post({ port: navigated.serve.port, path: navigated.serve.path }, 'position', { mode: 'rich-text', top: 300 })).status, 200);
     navigated.child.kill('SIGINT');
     await navigated.exited;
-    payload = JSON.stringify({ v: 1, state: payloadOf(navigated).state });
-    assert.deepEqual(payloadOf(navigated).state, { mode: 'rich-text', top: 300 });
+    const { state } = dehydrateOf(navigated);
+    payload = JSON.stringify({ v: 1, state });
+    assert.deepEqual(state, { mode: 'rich-text', top: 300 });
   } finally { navigated.child.kill(); }
   // After a reap the payload comes back the same way, beside the page's own query.
   const reaped = await runViewer(file);

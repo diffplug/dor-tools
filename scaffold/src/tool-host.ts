@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { createConnection } from 'node:net';
 import {
   CHANNEL_CLIENT_PROOF, CHANNEL_SERVER_PROOF, TOOL_HOST_ENV, TOOL_MESSAGE_METHOD,
   dehydrateMessage, openMessage, serveMessage, stateMessage,
-  type ServeOptions, type ToolMessageBody, type ToolOpen,
+  type ServeOptions, type ToolMessageBody, type ToolOpenRequest,
 } from '@dor-tools/api/protocol';
+import { sameSecret } from './loopback-guard.js';
 
 /** This process's run: fresh per process, the same for every message it sends. */
 const RUN = randomBytes(16).toString('hex');
@@ -19,13 +20,23 @@ const RUN = randomBytes(16).toString('hex');
 export interface ToolHost {
   serve(options: ServeOptions): Promise<boolean>;
   state(dirty: boolean): Promise<boolean>;
-  open(request: Pick<ToolOpen, 'path'> & Partial<ToolOpen>): Promise<boolean>;
+  open(request: ToolOpenRequest): Promise<boolean>;
   dehydrate(state?: unknown): Promise<boolean>;
 }
 
-/** The host named in `env`: over its socket, else through its relay. */
+/**
+ * The host named in `env`: over its socket, else through its relay. Messages
+ * go one at a time, so the host takes them in the order they were sent, as a
+ * terminal stream would have; a socket found unreachable is not tried again.
+ */
 export function toolHost(env: Readonly<Record<string, string | undefined>> = process.env, timeoutMs = 5000): ToolHost {
-  const send = (body: ToolMessageBody) => deliver(env, { ...body, run: RUN }, timeoutMs);
+  const route = { socket: true };
+  let last: Promise<unknown> = Promise.resolve();
+  const send = (body: ToolMessageBody) => {
+    const sent = last.then(() => deliver(env, route, { ...body, run: RUN }, timeoutMs));
+    last = sent;
+    return sent;
+  };
   return {
     serve: options => send(serveMessage(options)),
     state: dirty => send(stateMessage({ dirty })),
@@ -34,12 +45,13 @@ export function toolHost(env: Readonly<Record<string, string | undefined>> = pro
   };
 }
 
-async function deliver(env: Readonly<Record<string, string | undefined>>, params: object, timeoutMs: number): Promise<boolean> {
+async function deliver(env: Readonly<Record<string, string | undefined>>, route: { socket: boolean }, params: object, timeoutMs: number): Promise<boolean> {
   const socket = env[TOOL_HOST_ENV.socket], token = env[TOOL_HOST_ENV.token], session = env[TOOL_HOST_ENV.session];
-  if (socket && token && session) {
+  if (route.socket && socket && token && session) {
     const frame = { requestId: `dor-tool-${randomBytes(8).toString('hex')}`, surfaceId: session, method: TOOL_MESSAGE_METHOD, params };
     const answer = await request(socket, token, frame, timeoutMs);
     if (answer !== 'unreachable') return answer;
+    route.socket = false;
   }
   // A Linux process under WSL holds a Windows pipe name it cannot open.
   const relay = env[TOOL_HOST_ENV.relay];
@@ -50,9 +62,6 @@ async function deliver(env: Readonly<Record<string, string | undefined>>, params
 }
 
 const prove = (token: string, domain: string, nonce: string) => createHmac('sha256', token).update(`${domain} ${nonce}`).digest('hex');
-/** Constant-time, whatever the lengths. */
-const matches = (provided: unknown, expected: string) => typeof provided === 'string'
-  && timingSafeEqual(createHash('sha256').update(provided).digest(), createHash('sha256').update(expected).digest());
 
 /**
  * One request over one connection: the host speaks first, each side proves
@@ -85,7 +94,7 @@ function request(path: string, token: string, frame: object, timeoutMs: number):
           socket.write(`${JSON.stringify({ kind: 'hello', nonce, proof: prove(token, CHANNEL_CLIENT_PROOF, message.nonce) })}\n`);
           phase = 'welcome';
         } else {
-          if (message?.kind !== 'welcome' || !matches(message.proof, prove(token, CHANNEL_SERVER_PROOF, nonce))) { fail(); return; }
+          if (message?.kind !== 'welcome' || !sameSecret(message.proof, prove(token, CHANNEL_SERVER_PROOF, nonce))) { fail(); return; }
           socket.write(`${JSON.stringify(frame)}\n`);
           phase = 'answer';
         }

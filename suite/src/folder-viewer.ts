@@ -3,7 +3,7 @@ import { lstat, opendir } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { dirname, join, relative, sep } from 'node:path';
 import ignore from 'ignore';
-import { dehydrateMessage, readRehydrateParam, REHYDRATE_PARAM, validToolOpenPath } from '@dor-tools/api/protocol';
+import { dehydrateMessage, readRehydrateParam, REHYDRATE_PARAM } from '@dor-tools/api/protocol';
 import { byDisplayOrder, FOLDER_BODY_LIMIT, FOLDER_CSP, folderViewerPage } from './folder-viewer-page.js';
 import { viewerAsset } from './viewer-assets.js';
 import { readUpTo } from './editable-file.js';
@@ -268,7 +268,6 @@ export function hostOpen(host: Pick<ToolHost, 'open'>): FolderOpen {
   return async (path, preview) => {
     let sent: Promise<boolean>;
     try {
-      if (!validToolOpenPath(path)) throw new RangeError('invalid Tool open path');
       // The user picked this path in the listing.
       sent = host.open({ path, place: preview ? 'preview' : 'new', trusted: true });
     } catch {

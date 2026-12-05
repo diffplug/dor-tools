@@ -1,7 +1,7 @@
 import type { FileHandle } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { openMessage, TOOL_SAVE_REQUEST, toolSaveReply, type ToolOpen } from '@dor-tools/api/protocol';
+import { openMessage, TOOL_SAVE_REQUEST, toolSaveReply, type ToolOpenRequest } from '@dor-tools/api/protocol';
 import { announceTool, contentType, isInsideRoot, localRealpath, openRegularFile, readBody, readJsonBody, reply, startToolServer, toolHost } from '@dor-tools/scaffold/server';
 import { HOST_SAVE_ROUTE, HttpError, pathSegments, savePages } from '@dor-tools/scaffold/shared';
 import { editableImageType, fileViewerFormat, viewerTitle, type FileFormat } from './file-viewer-format.js';
@@ -98,7 +98,7 @@ async function stream(req: IncomingMessage, res: ServerResponse, resource: Resou
  *
  * `formatOf` is the handler's (`BuiltinHandler.format`): `builtin:code`'s
  * serves every textual format as source. */
-export async function startFileViewer(input: string, { onDirty = () => {}, onOpen = () => {}, formatOf = fileViewerFormat, reading }: { onDirty?: (dirty: boolean) => void; onOpen?: (open: Pick<ToolOpen, 'path'> & Partial<ToolOpen>) => void; formatOf?: (path: string) => FileFormat | null; reading?: Reading } = {}): Promise<{ port: number; path: string; save?: string; target: string; editable: boolean; close(): Promise<void> }> {
+export async function startFileViewer(input: string, { onDirty = () => {}, onOpen = () => {}, formatOf = fileViewerFormat, reading }: { onDirty?: (dirty: boolean) => void; onOpen?: (open: ToolOpenRequest) => void; formatOf?: (path: string) => FileFormat | null; reading?: Reading } = {}): Promise<{ port: number; path: string; save?: string; target: string; editable: boolean; close(): Promise<void> }> {
   const { path: target } = await localRealpath(input);
   const format = formatOf(target);
   if (!format) throw new Error('unsupported file format; configure a user Tool association');

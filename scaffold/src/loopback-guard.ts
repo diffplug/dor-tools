@@ -4,6 +4,12 @@ import { HOST_SAVE_ROUTE } from './host-save.js';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest();
 
+/** Whether `provided` is the string `expected`, in constant time: both sides
+ *  are hashed, so mismatched lengths cannot make `timingSafeEqual` throw. */
+export function sameSecret(provided: unknown, expected: string): boolean {
+  return typeof provided === 'string' && timingSafeEqual(sha256(provided), sha256(expected));
+}
+
 /** This listener owns its URLs: a per-process 256-bit capability authorizes
  * each request. Host and Origin checks also reject rebinding and foreign scripts.
  * See docs/specs/security-local.md -> Local-file viewer. The Host/Origin rule is
@@ -25,6 +31,5 @@ export function allowsToolRequest(req: IncomingMessage, port: number, prefix: st
     && origins.includes(`http://${(req.headers.host ?? '').toLowerCase()}`)
     && (read ? !req.headers.origin || origins.includes(req.headers.origin)
       : fromHost ? req.headers.origin === undefined : origins.includes(req.headers.origin ?? ''))
-    // Hash both sides so malformed lengths cannot make timingSafeEqual throw.
-    && timingSafeEqual(sha256(req.url?.slice(0, prefix.length) ?? ''), sha256(prefix));
+    && sameSecret(req.url?.slice(0, prefix.length) ?? '', prefix);
 }

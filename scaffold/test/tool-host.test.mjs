@@ -30,6 +30,24 @@ test('sends each message after the handshake, naming its session and one run per
   } finally { await host.close(); }
 });
 
+test('sends one message at a time, so the host takes them in the order they were sent', async () => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const host = await fakeHost({ answer: request => request.params.dirty ? held.then(() => ({ ok: true })) : { ok: true } });
+  try {
+    const tool = toolHost(host.env);
+    const sent = [tool.state(true), tool.state(false)];
+    await host.message(message => message.dirty === true);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.equal(host.requests.length, 1, 'the second message waits for the first to be answered');
+    release();
+    assert.deepEqual(await Promise.all(sent), [true, true]);
+    assert.deepEqual(host.messages().map(message => message.dirty), [true, false]);
+  } finally {
+    await host.close();
+  }
+});
+
 test('resolves false when the host refuses, without trying the relay', async () => {
   const host = await fakeHost({ answer: () => ({ ok: false, error: 'not this run' }) });
   const dir = await mkdtemp(join(tmpdir(), 'dor-relay-'));

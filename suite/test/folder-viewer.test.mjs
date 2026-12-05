@@ -492,27 +492,27 @@ test('its dehydrate payload round-trips, dropping expansions until it fits the h
 });
 
 /** `dor __view-folder` as a real process, under a host of its own. */
-function viewerProcess(dir) {
+async function viewerProcess(dir) {
   const runtime = pathToFileURL(join(import.meta.dirname, '../dist/runtime.js')).href;
   const script = `const { runFolderViewer } = await import(${JSON.stringify(runtime)}); process.stdout.write(await runFolderViewer(${JSON.stringify(dir)}));`;
-  const hosted = fakeHost();
-  const child = hosted.then(host => spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...host.env } }));
-  const exited = child.then(child => new Promise(resolve => child.on('exit', resolve)));
-  const announced = hosted.then(host => host.message(message => message.verb === 'serve'));
+  const host = await fakeHost();
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...host.env } });
+  const exited = new Promise(resolve => child.on('exit', resolve));
+  const announced = host.message(message => message.verb === 'serve');
   /** The `dehydrate` the run sent, once it exited. */
-  const dehydrated = async () => { await exited; const host = await hosted; await host.close(); return host.messages().find(message => message.verb === 'dehydrate'); };
-  return { child, exited, announced, dehydrated, kill: async signal => (await child).kill(signal) };
+  const dehydrated = async () => { await exited; await host.close(); return host.messages().find(message => message.verb === 'dehydrate'); };
+  return { child, announced, dehydrated };
 }
 
 test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and reopens from it', { skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
   await files({ src: null, 'src/lib': null, 'src/lib/a.ts': '' });
-  const first = viewerProcess(root);
+  const first = await viewerProcess(root);
   const serve = await first.announced;
   assert.equal(serve.dehydrate, true);
   const viewer = { port: serve.port, path: serve.path };
   const view = { expanded: ['src', 'src/lib'], selected: 'src/lib/a.ts', showIgnored: false };
   assert.equal((await post(viewer, 'state', view)).status, 200);
-  await first.kill('SIGINT');
+  first.child.kill('SIGINT');
   const sent = await first.dehydrated();
   assert.deepEqual(sent?.state, view);
   const payload = JSON.stringify({ v: 1, state: sent.state });
@@ -521,7 +521,7 @@ test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and
   // it cannot read starts collapsed, and so does a later request's.
   const handed = (path, held) => `${path}?rehydrate=${Buffer.from(held).toString('base64url')}`;
   for (const [first, expected] of [[handed, view], [path => handed(path, 'garbage'), null], [path => `${path}?rehydrate=`, null], [path => path, null]]) {
-    const next = viewerProcess(root);
+    const next = await viewerProcess(root);
     try {
       const announced = await next.announced;
       const page = { port: announced.port, path: announced.path };
@@ -530,7 +530,7 @@ test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and
       const state = await call(page, `${announced.path}state`);
       assert.deepEqual(JSON.parse(state.body), expected);
     } finally {
-      await next.kill('SIGINT');
+      next.child.kill('SIGINT');
     }
     // One left collapsed says, as it stops, that it kept nothing.
     const said = await next.dehydrated();

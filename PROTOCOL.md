@@ -69,7 +69,7 @@ A host puts these variables in the environment of every terminal it may run a To
 
 ### A message over the socket
 
-Each message takes one connection. Every line is one JSON object and a newline, and the host speaks first:
+Each message takes one connection, and a Tool opens the next only once the host has answered, so the host takes them in the order they were sent. Every line is one JSON object and a newline, and the host speaks first:
 
 1. Host: `{"kind":"challenge","nonce":"<N1>"}`.
 2. Tool: `{"kind":"hello","nonce":"<N2>","proof":"<P1>"}`, where `P1` is the lowercase hex HMAC-SHA256, keyed by the token, of `dor-control/client <N1>`. Each side makes its nonce fresh for each connection, a random string of at least 16 bytes.
@@ -96,7 +96,7 @@ The token never crosses the socket. A host may serve other methods on the same s
 - **`run` names the run that sends the message**: 1 to 64 of `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`, made fresh by the Tool for each run and the same in all its messages. A shell script can use its process id, `$$`.
 - **A host acts on a message only for the run its terminal is running now**, the command it started as a Tool. It binds that run to the first `run` it takes while the run lives, and refuses every other.
 - A host refuses for good a `run` it bound to an earlier run, so a message from a previous run never lands on the next.
-- A message may reach a host before the terminal reports its command started, or after it reports the command ended. A host gives the first up to five seconds for its run to start, and still takes the second, from the run that just ended, until the next one starts.
+- A message may reach a host before the terminal reports its command started, or after it reports the command ended. A host gives the first up to five seconds for its run to start, and from the run that just ended still takes a `dehydrate`, and nothing else, until the next one starts.
 - A Tool that sends `dehydrate` waits for the host's answer before it exits, so the host has the state before it sees the run end.
 
 ### `serve`
