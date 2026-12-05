@@ -13,7 +13,7 @@ import {
 import { parse, postprocess, preprocess } from 'micromark';
 import { CONTROLS, HttpError, parseJsonBody, pathSegments, SAVE_POLL_ROUTE, type SavePages } from '@dor-tools/scaffold/shared';
 import { markdownLink } from './markdown-links.js';
-import { readRehydrateParam, REHYDRATE_PARAM } from '@dor-tools/api/osc';
+import { readRehydrateParam, REHYDRATE_PARAM } from '@dor-tools/api/protocol';
 
 export const TEXT_BOUND: SizeBound = { limit: 8 * 1024 * 1024, message: 'Text files are limited to 8 MiB.' };
 /** The longest Markdown text, in UTF-16 units, that `markdownEditing` parses:

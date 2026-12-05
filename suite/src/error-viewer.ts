@@ -3,8 +3,8 @@ import { announceTool, reply, startToolServer } from '@dor-tools/scaffold/server
 import { HttpError } from '@dor-tools/scaffold/shared';
 import { viewerTitle } from './file-viewer-format.js';
 
-/** A listener serving only that page, for the preview slot to frame when an
- * OSC 367 `open` fails (docs/specs/dor-tools-suite.md -> Error viewer). */
+/** A listener serving only that page, for the preview slot to frame when a
+ * Tool's `open` fails (docs/specs/dor-tools-suite.md -> Error viewer). */
 export async function startErrorViewer(target: string, message: string): Promise<{ port: number; path: string; close(): Promise<void> }> {
   const page = errorViewerPage(target, message);
   const viewer = await startToolServer({
@@ -19,7 +19,7 @@ export async function startErrorViewer(target: string, message: string): Promise
 }
 
 /** The `dor __view-error <target> <message>` entry: starts the viewer, which
- * outlives the call, and returns its title and OSC 367 announcement. */
+ * outlives the call, tells the host its page, and returns its title. */
 export async function runErrorViewer(target: string, message: string): Promise<string> {
   const viewer = await startErrorViewer(target, message);
   return announceTool(viewer, viewerTitle(target));

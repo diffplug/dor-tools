@@ -1,8 +1,8 @@
 import type { FileHandle } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { dehydrateSequence, openSequence, stateSequence, TOOL_SAVE_REQUEST, toolSaveReply } from '@dor-tools/api/osc';
-import { announceTool, contentType, isInsideRoot, localRealpath, openRegularFile, readBody, readJsonBody, reply, startToolServer } from '@dor-tools/scaffold/server';
+import { openMessage, TOOL_SAVE_REQUEST, toolSaveReply, type ToolOpen } from '@dor-tools/api/protocol';
+import { announceTool, contentType, isInsideRoot, localRealpath, openRegularFile, readBody, readJsonBody, reply, startToolServer, toolHost } from '@dor-tools/scaffold/server';
 import { HOST_SAVE_ROUTE, HttpError, pathSegments, savePages } from '@dor-tools/scaffold/shared';
 import { editableImageType, fileViewerFormat, viewerTitle, type FileFormat } from './file-viewer-format.js';
 import { EDITOR_CSP } from './editor-page.js';
@@ -98,7 +98,7 @@ async function stream(req: IncomingMessage, res: ServerResponse, resource: Resou
  *
  * `formatOf` is the handler's (`BuiltinHandler.format`): `builtin:code`'s
  * serves every textual format as source. */
-export async function startFileViewer(input: string, { onDirty = () => {}, onOpen = () => {}, formatOf = fileViewerFormat, reading }: { onDirty?: (dirty: boolean) => void; onOpen?: (open: Parameters<typeof openSequence>[0]) => void; formatOf?: (path: string) => FileFormat | null; reading?: Reading } = {}): Promise<{ port: number; path: string; save?: string; target: string; editable: boolean; close(): Promise<void> }> {
+export async function startFileViewer(input: string, { onDirty = () => {}, onOpen = () => {}, formatOf = fileViewerFormat, reading }: { onDirty?: (dirty: boolean) => void; onOpen?: (open: Pick<ToolOpen, 'path'> & Partial<ToolOpen>) => void; formatOf?: (path: string) => FileFormat | null; reading?: Reading } = {}): Promise<{ port: number; path: string; save?: string; target: string; editable: boolean; close(): Promise<void> }> {
   const { path: target } = await localRealpath(input);
   const format = formatOf(target);
   if (!format) throw new Error('unsupported file format; configure a user Tool association');
@@ -162,7 +162,7 @@ export async function startFileViewer(input: string, { onDirty = () => {}, onOpe
         // A link's target is the document's choice, never the user's own pick: never `trusted`.
         const open = { path: link.path ? resolve(root, link.path) : target, place, fragment: link.fragment };
         if (open.path === target && place === 'self' && link.fragment) return false;
-        openSequence(open); // Bound and validate before handing even a test callback the request.
+        openMessage(open); // Bound and validate before handing even a test callback the request.
         onOpen(open);
         return true;
       },
@@ -210,17 +210,19 @@ export async function startFileViewer(input: string, { onDirty = () => {}, onOpe
 }
 
 /** The `dor __view-file <file>` entry, and `__view-code`'s: starts the viewer, which outlives the
- * call, and returns its title and OSC 367 announcement for the caller to print.
+ * call, tells the host its page, and returns its title for the caller to print.
  * It is safe to stop: a Markdown document's reading position is its payload,
  * read back from the `rehydrate` parameter of its page's first request
  * (`editorRoutes`); any other file is its whole state. */
 export async function runFileViewer(file: string, formatOf: (path: string) => FileFormat | null): Promise<string> {
+  const host = toolHost();
   const reading: Reading | undefined = formatOf(file)?.markdown ? {} : undefined;
-  const viewer = await startFileViewer(file, { formatOf, reading, onDirty: dirty => { process.stdout.write(stateSequence({ dirty })); }, onOpen: open => { process.stdout.write(openSequence(open)); } });
+  const viewer = await startFileViewer(file, { formatOf, reading, onDirty: dirty => { void host.state(dirty); }, onOpen: open => { void host.open(open); } });
+  // Every view sends a state as it stops, so a navigation never waits for
+  // one; one with no position says it kept nothing.
+  const title = await announceTool(viewer, viewerTitle(viewer.target), { host, dehydrate: () => reading?.position });
   // An editor reports its own state once loaded; a view of anything else
   // cannot change, so it is clean from the start (docs/specs/dor-tools-suite.md).
-  // Every view writes a payload as it stops, so a navigation never waits for
-  // one; one with no position says it kept nothing.
-  return announceTool(viewer, viewerTitle(viewer.target), { dehydrate: () => dehydrateSequence(reading?.position) })
-    + (viewer.editable ? '' : stateSequence({ dirty: false }));
+  if (!viewer.editable) await host.state(false);
+  return title;
 }

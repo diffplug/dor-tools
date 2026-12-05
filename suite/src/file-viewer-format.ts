@@ -13,7 +13,7 @@ const MIME: Record<string, string> = {
 const TEXT = new Set(['txt', 'md', 'markdown', 'mdx', 'log', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'xml',
   'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'rs', 'go', 'java', 'c', 'h', 'cpp', 'sh', 'ps1', 'sql', 'ini', 'conf']);
 
-/** The private argv verb for the page a failed OSC 367 `open` shows in the
+/** The private argv verb for the page a failed Tool `open` shows in the
  * preview slot (docs/specs/dor-tools-suite.md -> Error viewer); no handler
  * name selects it. */
 export const VIEW_ERROR_ARGV = '__view-error';

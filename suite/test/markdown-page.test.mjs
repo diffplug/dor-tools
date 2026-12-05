@@ -392,7 +392,7 @@ test('a page given only a fragment opens at that heading, or says it is not ther
 });
 
 test('a link the viewer answers as a heading in this document scrolls to it, or says it is not there', { timeout: 60_000 }, async () => {
-  // The viewer answers `here` for a heading in its own document, and sends no OSC 367 `open`.
+  // The viewer answers `here` for a heading in its own document, and sends the host no `open`.
   const here = w => { const fetch = w.fetch; w.fetch = (url, init) => url === 'open' ? fetch(url, init).then(() => ({ ok: true, status: 200, json: async () => ({ status: 'here' }) })) : fetch(url, init); };
   const click = w => w.document.querySelector('.prose a[href]').dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1 }));
   await open('See [setup](doc.md#setup).\n\n## Setup\n', { before: headingsAt(500), act: async w => {

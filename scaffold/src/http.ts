@@ -1,6 +1,5 @@
 /** The browser-safe half of the Tool server (`server.ts`): what the website
  * playground's virtual viewers share with it. */
-import { serveSequence } from '@dor-tools/api/osc';
 
 /** C0, DEL, and C1 controls. */
 export const CONTROLS = /[\x00-\x1f\x7f-\x9f]/;
@@ -58,12 +57,8 @@ export function pathSegments(path: string, { strict = false } = {}): string[] | 
   return refused ? null : parts;
 }
 
-/** What a Tool prints for its caller: an OSC 2 `title`, when it has one, with
- * its controls dropped, since a file name can carry an OSC terminator, then the
- * OSC 367 `serve` announcement, with the Tool's `save` path when it has one,
- * declaring `dehydrate` when the Tool emits its state on the graceful-stop
- * signal. */
-export function toolAnnouncement(tool: { port: number; path: string; save?: string }, title?: string, { dehydrate = false } = {}): string {
-  const osc2 = title === undefined ? '' : `\x1b]2;${Array.from(title).filter(c => !CONTROLS.test(c)).join('')}\x07`;
-  return `${osc2}${serveSequence({ port: tool.port, path: tool.path, save: tool.save, dehydrate: dehydrate || undefined })}`;
+/** What a Tool prints for its caller: the OSC 2 `title`, its controls
+ * dropped, since a file name can carry an OSC terminator. */
+export function toolTitle(title: string): string {
+  return `\x1b]2;${Array.from(title).filter(c => !CONTROLS.test(c)).join('')}\x07`;
 }

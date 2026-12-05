@@ -1,218 +1,220 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { dehydrateSequence, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment } from '../dist/osc.js';
+import { dehydrateMessage, openMessage, parseToolMessage, parseToolSaveReply, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveMessage, withoutRehydrateParam, stateMessage, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment, validToolRun } from '../dist/protocol.js';
 
-const serve = payload => `serve;${JSON.stringify({ v: 1, ...payload })}`;
-/** What a host's parser receives: the sequence without `ESC ] 367 ;` and its terminator. */
-const content = sequence => /^\x1b\]367;(.*)\x07$/s.exec(sequence)[1];
+/** What a host reads from `params` of `verb`, or null. */
+const read = (verb, payload) => parseToolMessage({ v: 1, run: 'r1', verb, ...payload });
+const parseToolAnnounce = payload => read('serve', payload)?.announce ?? null;
+const parseToolState = payload => read('state', payload)?.state ?? null;
+const parseToolOpen = payload => read('open', payload)?.open ?? null;
+const parseToolDehydrate = payload => read('dehydrate', payload)?.dehydrate ?? null;
+/** What a host reads from a built message, once its transport adds a run. */
+const sent = body => { const { run, verb, ...rest } = parseToolMessage({ ...body, run: 'r'.repeat(64) }); return Object.values(rest)[0]; };
 /** A `rehydrate` value as an independent encoder writes it: Node's base64url of the JSON's UTF-8. */
 const b64 = json => Buffer.from(json, 'utf8').toString('base64url');
 
+describe('parseToolMessage', () => {
+  test('reads only a v1 object naming its run and a known verb', () => {
+    assert.deepEqual(parseToolMessage({ v: 1, run: 'a-B_9', verb: 'state', dirty: true }), { run: 'a-B_9', verb: 'state', state: { dirty: true } });
+    for (const params of [
+      { run: 'r', verb: 'state', dirty: true }, { v: 2, run: 'r', verb: 'state', dirty: true }, { v: '1', run: 'r', verb: 'state', dirty: true },
+      { v: 1, verb: 'state', dirty: true }, { v: 1, run: '', verb: 'state', dirty: true }, { v: 1, run: 'a b', verb: 'state', dirty: true },
+      { v: 1, run: 'r'.repeat(65), verb: 'state', dirty: true }, { v: 1, run: 7, verb: 'state', dirty: true },
+      { v: 1, run: 'r', verb: 'progress' }, { v: 1, run: 'r', dirty: true }, null, [1], 'state', undefined,
+    ]) assert.equal(parseToolMessage(params), null, JSON.stringify(params));
+  });
+
+  test('refuses a message past the size cap rather than reading it', () => {
+    assert.equal(parseToolMessage({ v: 1, run: 'r', verb: 'state', dirty: true, pad: 'x'.repeat(TOOL_PAYLOAD_LIMIT) }), null);
+  });
+
+  test('a run is 1 to 64 letters, digits, - and _', () => {
+    for (const run of ['1', 'a'.repeat(64), '12345', 'f81d4fae-7dec-11d0-a765-00a0c91e6bf6']) assert.ok(validToolRun(run), run);
+    for (const run of ['', 'a'.repeat(65), 'a.b', 'a/b', 'é', 12, null]) assert.ok(!validToolRun(run), String(run));
+  });
+});
+
 describe('parseToolAnnounce', () => {
   test('accepts a same-origin serve path and drops authority-changing or malformed paths', () => {
-    assert.equal(parseToolAnnounce(serve({ port: 6006, path: '/token/file/a%20b.html?mode=1' }))?.path, '/token/file/a%20b.html?mode=1');
+    assert.equal(parseToolAnnounce({ port: 6006, path: '/token/file/a%20b.html?mode=1' })?.path, '/token/file/a%20b.html?mode=1');
     for (const path of ['https://evil.test/', '//evil.test/', '/\\evil.test/', '/a\nb', 'relative', `/${'a'.repeat(2048)}`]) {
-      assert.equal(parseToolAnnounce(serve({ port: 6006, path }))?.path, undefined);
+      assert.equal(parseToolAnnounce({ port: 6006, path })?.path, undefined);
     }
   });
 
   test('reads a full serve payload', () => {
-    assert.deepEqual(parseToolAnnounce(serve({ port: 6006, name: 'Storybook', key: ['storybook', '/repo'], dehydrate: true })), {
+    assert.deepEqual(parseToolAnnounce({ port: 6006, name: 'Storybook', key: ['storybook', '/repo'], dehydrate: true }), {
       port: 6006, name: 'Storybook', key: ['storybook', '/repo'], dehydrate: true,
     });
   });
 
   test('defaults the reserved fields when unstated', () => {
-    assert.deepEqual(parseToolAnnounce(serve({ port: 4242 })), { port: 4242, name: null, key: null, dehydrate: false });
+    assert.deepEqual(parseToolAnnounce({ port: 4242 }), { port: 4242, name: null, key: null, dehydrate: false });
   });
 
-  test('ignores every verb but serve', () => {
-    assert.equal(parseToolAnnounce('dehydrate;{"v":1,"state":{"port":1}}'), null);
-    assert.equal(parseToolAnnounce('progress;{"v":1}'), null);
-  });
-
-  test('refuses a serve payload without v: 1, as every verb does', () => {
+  test('refuses a serve without v: 1, as every verb does', () => {
     // A v2 `serve` may reuse a field name for something else, so it is dropped
     // whole rather than read as v1.
-    assert.equal(parseToolAnnounce('serve;{"v":1,"port":6006}')?.port, 6006);
-    assert.equal(parseToolAnnounce('serve;{"port":6006}'), null);
-    for (const v of [2, 0, '1', null]) assert.equal(parseToolAnnounce(serve({ port: 6006, v })), null);
+    assert.equal(parseToolAnnounce({ port: 6006 })?.port, 6006);
+    for (const v of [2, 0, '1', null]) assert.equal(parseToolAnnounce({ port: 6006, v }), null);
   });
 
-  test('never throws on malformed output', () => {
-    for (const input of ['serve;not json', 'serve;[1,2]', 'serve;null', 'serve;', 'serve', '']) {
-      assert.equal(parseToolAnnounce(input), null);
-    }
-  });
-
-  test('rejects a payload past the size cap rather than parsing it', () => {
-    assert.equal(parseToolAnnounce(serve({ port: 1, name: 'x'.repeat(8000) })), null);
+  test('rejects a message past the size cap rather than reading it', () => {
+    assert.equal(parseToolAnnounce({ port: 1, name: 'x'.repeat(8000) }), null);
   });
 
   test('rejects ports outside the valid range', () => {
     for (const port of [0, -1, 65536, 1.5, '6006']) {
-      assert.equal(parseToolAnnounce(serve({ port, name: 'n' }))?.port ?? null, null);
+      assert.equal(parseToolAnnounce({ port, name: 'n' })?.port ?? null, null);
     }
   });
 
-  test('sanitizes the name like every other OSC payload', () => {
-    assert.equal(parseToolAnnounce(serve({ port: 1, name: 'Story\x07book\n\nhere' }))?.name, 'Story book here');
+  test('sanitizes the name like any other untrusted text', () => {
+    assert.equal(parseToolAnnounce({ port: 1, name: 'Story\x07book\n\nhere' })?.name, 'Story book here');
   });
 
   test('clamps an over-long name instead of dropping the announcement', () => {
-    assert.equal(parseToolAnnounce(serve({ port: 1, name: 'a'.repeat(500) }))?.name.length, 200);
+    assert.equal(parseToolAnnounce({ port: 1, name: 'a'.repeat(500) })?.name.length, 200);
   });
 
   test('rejects a key that is not a list of strings, and caps its length', () => {
-    for (const key of ['storybook', [1, 2], [], Array(20).fill('x')]) assert.equal(parseToolAnnounce(serve({ key })), null);
+    for (const key of ['storybook', [1, 2], [], Array(20).fill('x')]) assert.equal(parseToolAnnounce({ key }), null);
   });
 
   test('returns null when nothing actionable is stated', () => {
-    assert.equal(parseToolAnnounce(serve({})), null);
-    assert.equal(parseToolAnnounce(serve({ dehydrate: 'no' })), null);
+    assert.equal(parseToolAnnounce({}), null);
+    assert.equal(parseToolAnnounce({ dehydrate: 'no' }), null);
   });
 
   test('reads a reaping declaration alone as an announcement, selecting no port', () => {
-    assert.deepEqual(parseToolAnnounce(serve({ dehydrate: true })), { port: null, name: null, key: null, dehydrate: true });
+    assert.deepEqual(parseToolAnnounce({ dehydrate: true }), { port: null, name: null, key: null, dehydrate: true });
     // A terminal-only Tool withdraws with `false`, which must replace the last one.
-    assert.deepEqual(parseToolAnnounce(serve({ dehydrate: false })), { port: null, name: null, key: null, dehydrate: false });
+    assert.deepEqual(parseToolAnnounce({ dehydrate: false }), { port: null, name: null, key: null, dehydrate: false });
   });
 });
 
 test('parseToolState reads only a v1 boolean', () => {
-  assert.deepEqual(parseToolState('state;{"v":1,"dirty":true}'), { dirty: true });
-  assert.deepEqual(parseToolState('state;{"v":1,"dirty":false}'), { dirty: false });
-  for (const payload of [{ dirty: true }, { v: 2, dirty: true }, { v: 1, dirty: 'false' }, { v: 1 }]) {
-    assert.equal(parseToolState(`state;${JSON.stringify(payload)}`), null);
-  }
-  assert.equal(parseToolState('serve;{"v":1,"dirty":true}'), null);
+  assert.deepEqual(parseToolState({ dirty: true }), { dirty: true });
+  assert.deepEqual(parseToolState({ dirty: false }), { dirty: false });
+  for (const payload of [{ v: 2, dirty: true }, { dirty: 'false' }, {}]) assert.equal(parseToolState(payload), null);
 });
 
-test('the encoders write what the parsers read', () => {
-  assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 6006 }))), { port: 6006, name: null, key: null, dehydrate: false });
-  assert.equal(parseToolAnnounce(content(serveSequence({ port: 6006, path: '/token/view' })))?.path, '/token/view');
-  for (const dirty of [true, false]) assert.deepEqual(parseToolState(content(stateSequence({ dirty }))), { dirty });
+test('the builders write what the parser reads', () => {
+  assert.deepEqual(sent(serveMessage({ port: 6006 })), { port: 6006, name: null, key: null, dehydrate: false });
+  assert.equal(sent(serveMessage({ port: 6006, path: '/token/view' }))?.path, '/token/view');
+  for (const dirty of [true, false]) assert.deepEqual(sent(stateMessage({ dirty })), { dirty });
   for (const place of ['preview', 'self', 'new']) {
     for (const trusted of [true, false]) {
       const value = { path: '/repo/a b.md', place, trusted, fragment: '日本語' };
-      assert.deepEqual(parseToolOpen(content(openSequence(value))), value);
+      assert.deepEqual(sent(openMessage(value)), value);
     }
   }
-  assert.deepEqual(parseToolOpen(content(openSequence({ path: 'C:\\repo\\a.md' }))), { path: 'C:\\repo\\a.md', place: 'new', trusted: false });
+  assert.deepEqual(sent(openMessage({ path: 'C:\\repo\\a.md' })), { path: 'C:\\repo\\a.md', place: 'new', trusted: false });
 });
 
-test('parseToolOpen reads only a v1 absolute local path', () => {
-  const open = payload => parseToolOpen(`open;${JSON.stringify(payload)}`);
-  assert.deepEqual(open({ v: 1, path: '/a' }), { path: '/a', place: 'new', trusted: false });
-  assert.deepEqual(open({ v: 1, path: 'D:/a', place: 'preview', trusted: true }), { path: 'D:/a', place: 'preview', trusted: true });
-  for (const payload of [{ path: '/a' }, { v: 2, path: '/a' }, { v: 1 }, { v: 1, path: 'a/b' }, { v: 1, path: 'file:///a' },
-    { v: 1, path: 'C:a' }, { v: 1, path: '/a\x07b' }, { v: 1, path: '/a\u009bb' },
-    { v: 1, path: `/${'a'.repeat(2048)}` }]) {
-    assert.equal(open(payload), null, JSON.stringify(payload));
+test('parseToolOpen reads only an absolute local path', () => {
+  assert.deepEqual(parseToolOpen({ path: '/a' }), { path: '/a', place: 'new', trusted: false });
+  assert.deepEqual(parseToolOpen({ path: 'D:/a', place: 'preview', trusted: true }), { path: 'D:/a', place: 'preview', trusted: true });
+  for (const payload of [{ v: 2, path: '/a' }, {}, { path: 'a/b' }, { path: 'file:///a' },
+    { path: 'C:a' }, { path: '/a\x07b' }, { path: '/a\u009bb' }, { path: `/${'a'.repeat(2048)}` }]) {
+    assert.equal(parseToolOpen(payload), null, JSON.stringify(payload));
   }
-  assert.equal(parseToolOpen('serve;{"v":1,"path":"/a"}'), null);
 });
 
-test('openSequence refuses a path the host would ignore', () => {
-  for (const path of ['relative', 'file:///a', '/a\nb']) assert.throws(() => openSequence({ path }), RangeError);
+test('openMessage refuses a path the host would ignore', () => {
+  for (const path of ['relative', 'file:///a', '/a\nb']) assert.throws(() => openMessage({ path }), RangeError);
 });
 
-test('serveSequence refuses a value the host would ignore', () => {
-  for (const port of [0, 65536, 1.5]) assert.throws(() => serveSequence({ port }), RangeError);
-  for (const path of ['relative', '//evil.test/', '/a b']) assert.throws(() => serveSequence({ port: 1, path }), RangeError);
+test('serveMessage refuses a value the host would ignore', () => {
+  for (const port of [0, 65536, 1.5]) assert.throws(() => serveMessage({ port }), RangeError);
+  for (const path of ['relative', '//evil.test/', '/a b']) assert.throws(() => serveMessage({ port: 1, path }), RangeError);
 });
 
-
-test('stateSequence rejects runtime non-boolean dirty values', () => {
-  for (const dirty of ['true', 1, null, undefined]) assert.throws(() => stateSequence({ dirty }), TypeError);
+test('stateMessage rejects runtime non-boolean dirty values', () => {
+  for (const dirty of ['true', 1, null, undefined]) assert.throws(() => stateMessage({ dirty }), TypeError);
 });
 
-test('open refuses any other place, a non-boolean trusted, or a bad fragment, in the parser and the encoder', () => {
+test('open refuses any other place, a non-boolean trusted, or a bad fragment, in the parser and the builder', () => {
   for (const extra of [{ place: 'other' }, { place: 'current' }, { place: 'fresh' }, { place: null }, { place: 1 }, { trusted: 'true' }, { trusted: 1 }, { trusted: null },
     { fragment: 3 }, { fragment: 'bad\u009b' }]) {
-    assert.equal(parseToolOpen(`open;${JSON.stringify({ v: 1, path: '/a', ...extra })}`), null, JSON.stringify(extra));
-    assert.throws(() => openSequence({ path: '/a', ...extra }), TypeError, JSON.stringify(extra));
+    assert.equal(parseToolOpen({ path: '/a', ...extra }), null, JSON.stringify(extra));
+    assert.throws(() => openMessage({ path: '/a', ...extra }), TypeError, JSON.stringify(extra));
   }
 });
 
-test('serveSequence bounds serialized JSON after escaping a valid path', () => {
-  assert.equal(parseToolAnnounce(content(serveSequence({ port: 1, path: '/' + 'a'.repeat(2047) })))?.path.length, 2048);
-  assert.throws(() => serveSequence({ port: 1, path: '/' + '"'.repeat(2047) }), RangeError);
-});
-
-test('openSequence bounds serialized JSON after escaping a valid path', () => {
-  assert.equal(parseToolOpen(content(openSequence({ path: '/' + 'a'.repeat(2047) })))?.path.length, 2048);
-  assert.throws(() => openSequence({ path: 'C:' + '\\'.repeat(2046) }), RangeError);
+test('the builders bound the serialized message, its longest run included, after escaping a valid path', () => {
+  assert.equal(sent(serveMessage({ port: 1, path: '/' + 'a'.repeat(2047) }))?.path.length, 2048);
+  assert.throws(() => serveMessage({ port: 1, path: '/' + '"'.repeat(2047) }), RangeError);
+  assert.equal(sent(openMessage({ path: '/' + 'a'.repeat(2047) }))?.path.length, 2048);
+  assert.throws(() => openMessage({ path: 'C:' + '\\'.repeat(2046) }), RangeError);
 });
 
 test('every wire limit counts UTF-8 bytes, alike in the encoders and the parsers', () => {
   // 'é' is one UTF-16 unit and two UTF-8 bytes: a host in Rust or Go counts the bytes.
   const fits = '/' + 'é'.repeat(1023) + 'a', over = '/' + 'é'.repeat(1024);
-  assert.equal(parseToolAnnounce(content(serveSequence({ port: 1, path: fits })))?.path, fits);
-  assert.equal(parseToolAnnounce(content(serveSequence({ port: 1, save: fits })))?.save, fits);
-  assert.equal(parseToolOpen(content(openSequence({ path: fits })))?.path, fits);
+  assert.equal(sent(serveMessage({ port: 1, path: fits }))?.path, fits);
+  assert.equal(sent(serveMessage({ port: 1, save: fits }))?.save, fits);
+  assert.equal(sent(openMessage({ path: fits }))?.path, fits);
   assert.ok(validToolFragment('é'.repeat(1024)));
   assert.ok(!validToolFragment('é'.repeat(1024) + 'a'));
-  const dropped = parseToolAnnounce(serve({ port: 1, path: over, save: over }));
+  const dropped = parseToolAnnounce({ port: 1, path: over, save: over });
   assert.equal(dropped?.path, undefined);
   assert.equal(dropped?.save, undefined);
-  assert.equal(parseToolOpen(`open;${JSON.stringify({ v: 1, path: over })}`), null);
-  assert.throws(() => serveSequence({ port: 1, path: over }), RangeError);
-  assert.throws(() => serveSequence({ port: 1, save: over }), RangeError);
-  assert.throws(() => openSequence({ path: over }), RangeError);
-  // A payload of fewer than TOOL_PAYLOAD_LIMIT units but more bytes.
+  assert.equal(parseToolOpen({ path: over }), null);
+  assert.throws(() => serveMessage({ port: 1, path: over }), RangeError);
+  assert.throws(() => serveMessage({ port: 1, save: over }), RangeError);
+  assert.throws(() => openMessage({ path: over }), RangeError);
+  // A message of fewer than TOOL_PAYLOAD_LIMIT units but more bytes.
   const key = ['é'.repeat(500), 'é'.repeat(500), 'é'.repeat(500), 'é'.repeat(500), 'é'.repeat(100)];
-  const payload = JSON.stringify({ port: 1, key, v: 1 });
+  const payload = JSON.stringify({ v: 1, run: 'r1', verb: 'serve', port: 1, key });
   assert.ok(payload.length < TOOL_PAYLOAD_LIMIT && new TextEncoder().encode(payload).length > TOOL_PAYLOAD_LIMIT);
-  assert.equal(parseToolAnnounce(`serve;${payload}`), null);
-  assert.throws(() => serveSequence({ port: 1, key }), RangeError);
+  assert.equal(parseToolAnnounce({ port: 1, key }), null);
+  assert.throws(() => serveMessage({ port: 1, key }), RangeError);
 });
 
 test('a serve path or save naming the host\'s rehydrate parameter is ignored, and the encoder refuses it', () => {
   for (const path of ['/view?rehydrate=mine', '/view?a=1&rehydrate', '/view?rehyd%72ate=1', '/view?a=1&rehydrate=x#top']) {
-    const announce = parseToolAnnounce(serve({ port: 1, path, save: path }));
+    const announce = parseToolAnnounce({ port: 1, path, save: path });
     assert.equal(announce?.path, undefined, path);
     assert.equal(announce?.save, undefined, path);
-    assert.throws(() => serveSequence({ port: 1, path }), RangeError, path);
-    assert.throws(() => serveSequence({ port: 1, save: path }), RangeError, path);
+    assert.throws(() => serveMessage({ port: 1, path }), RangeError, path);
+    assert.throws(() => serveMessage({ port: 1, save: path }), RangeError, path);
   }
   for (const path of ['/view?xrehydrate=1', '/view#rehydrate=1', '/rehydrate', '/view?a=rehydrate']) {
-    assert.equal(parseToolAnnounce(content(serveSequence({ port: 1, path })))?.path, path);
+    assert.equal(sent(serveMessage({ port: 1, path }))?.path, path);
   }
 });
 
 test('serve paths reject C1 controls that could terminate or inject OSCs', () => {
   for (let code = 0x80; code <= 0x9f; code++) {
     const path = '/a' + String.fromCharCode(code) + 'b';
-    assert.throws(() => serveSequence({ port: 1, path }), RangeError);
-    assert.equal(parseToolAnnounce(serve({ port: 1, path }))?.path, undefined);
+    assert.throws(() => serveMessage({ port: 1, path }), RangeError);
+    assert.equal(parseToolAnnounce({ port: 1, path })?.path, undefined);
   }
 });
 
 describe('dehydrate', () => {
-  test('round-trips a Tool state through the sequence, the host parse, and the parameter', () => {
+  test('round-trips a Tool state through the message, the host parse, and the parameter', () => {
     const state = { expanded: ['src', 'src/lib'], selected: 'README.md' };
-    const parsed = parseToolDehydrate(content(dehydrateSequence(state)));
+    const parsed = sent(dehydrateMessage(state));
     // The host keeps the state alone, never the rest of the Tool's message.
     assert.deepEqual(parsed, { state: JSON.stringify(state) });
-    assert.deepEqual(parseToolDehydrate(`dehydrate;${JSON.stringify({ v: 1, state, extra: 'dropped' })}`), parsed);
+    assert.deepEqual(parseToolDehydrate({ state, extra: 'dropped' }), parsed);
     assert.deepEqual(readRehydrateParam(new URL(rehydrateUrl('http://127.0.0.1:5/', parsed)).searchParams.get(REHYDRATE_PARAM)), { state });
   });
 
   test('a dehydrate with no state says the Tool kept nothing; false is a state like any other', () => {
-    assert.equal(dehydrateSequence(), '\x1b]367;dehydrate;{"v":1}\x07');
-    assert.deepEqual(parseToolDehydrate(content(dehydrateSequence())), {});
-    assert.deepEqual(parseToolDehydrate(content(dehydrateSequence(false))), { state: 'false' });
+    assert.deepEqual(dehydrateMessage(), { v: 1, verb: 'dehydrate' });
+    assert.deepEqual(sent(dehydrateMessage()), {});
+    assert.deepEqual(sent(dehydrateMessage(false)), { state: 'false' });
     assert.deepEqual(readRehydrateParam(b64('{"v":1}')), {});
     for (const state of [0, false, '', []]) assert.deepEqual(readRehydrateParam(b64(JSON.stringify({ v: 1, state }))), { state });
   });
 
-  test('refuses an unknown version, a null state, another verb, and malformed JSON', () => {
-    for (const raw of ['{"v":2,"state":1}', '{"state":1}', '{"v":1,"state":null}', '[1]', 'not json', '']) {
-      assert.equal(parseToolDehydrate(`dehydrate;${raw}`), null, raw);
+  test('refuses an unknown version, a null state, and an oversized one', () => {
+    for (const payload of [{ v: 2, state: 1 }, { state: null }, { state: 'x'.repeat(TOOL_PAYLOAD_LIMIT) }]) {
+      assert.equal(parseToolDehydrate(payload), null, JSON.stringify(payload).slice(0, 40));
     }
-    assert.equal(parseToolDehydrate('serve;{"v":1,"state":1}'), null);
-    assert.equal(parseToolDehydrate(`dehydrate;${JSON.stringify({ v: 1, state: 'x'.repeat(TOOL_PAYLOAD_LIMIT) })}`), null);
   });
 
   test('reads only unpadded base64url of UTF-8 JSON, anything else, a missing one included, being nothing held', () => {
@@ -240,44 +242,42 @@ describe('dehydrate', () => {
     for (const value of [undefined, null]) assert.equal(readRehydrateParam(value), null);
   });
 
-  test('escapes the C1 controls JSON leaves raw, so a state string cannot end the sequence', () => {
+  test('a state keeps its controls: it is the Tool\'s own, never terminal output', () => {
     const state = { name: 'a\u009cb\u009d\u007fc' };
-    const sequence = dehydrateSequence(state);
-    assert.ok(!/[\u007f-\u009f]/.test(sequence), JSON.stringify(sequence));
-    assert.deepEqual(JSON.parse(parseToolDehydrate(content(sequence)).state), state);
+    assert.deepEqual(JSON.parse(sent(dehydrateMessage(state)).state), state);
   });
 
-  test('the encoder refuses what the host would drop', () => {
-    assert.throws(() => dehydrateSequence(null), TypeError);
-    assert.throws(() => dehydrateSequence('x'.repeat(TOOL_PAYLOAD_LIMIT)), RangeError);
+  test('the builder refuses what the host would drop', () => {
+    assert.throws(() => dehydrateMessage(null), TypeError);
+    assert.throws(() => dehydrateMessage('x'.repeat(TOOL_PAYLOAD_LIMIT)), RangeError);
     // Inside the payload limit, but past 3,072 bytes of JSON: `{"v":1,"state":"…"}` is 18 bytes around it.
-    assert.throws(() => dehydrateSequence('\u65e5'.repeat(1019)), /encoded size/);
-    assert.doesNotThrow(() => dehydrateSequence('\u65e5'.repeat(1018)));
+    assert.throws(() => dehydrateMessage('\u65e5'.repeat(1019)), /encoded size/);
+    assert.doesNotThrow(() => dehydrateMessage('\u65e5'.repeat(1018)));
   });
 });
 
-describe('serveSequence reaping options', () => {
+describe('serveMessage reaping options', () => {
   test('announces dehydrate beside the port, or alone', () => {
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 6006, dehydrate: true }))), { port: 6006, name: null, key: null, dehydrate: true });
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ dehydrate: true }))), { port: null, name: null, key: null, dehydrate: true });
+    assert.deepEqual(sent(serveMessage({ port: 6006, dehydrate: true })), { port: 6006, name: null, key: null, dehydrate: true });
+    assert.deepEqual(sent(serveMessage({ dehydrate: true })), { port: null, name: null, key: null, dehydrate: true });
   });
 
   test('refuses an announcement that states nothing, or a path without a port', () => {
-    assert.throws(() => serveSequence({}), RangeError);
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ dehydrate: false }))), { port: null, name: null, key: null, dehydrate: false });
-    assert.throws(() => serveSequence({ path: '/x', dehydrate: true }), RangeError);
+    assert.throws(() => serveMessage({}), RangeError);
+    assert.deepEqual(sent(serveMessage({ dehydrate: false })), { port: null, name: null, key: null, dehydrate: false });
+    assert.throws(() => serveMessage({ path: '/x', dehydrate: true }), RangeError);
   });
 });
 
-describe('serveSequence runtime re-key', () => {
+describe('serveMessage runtime re-key', () => {
   test('writes a key the parser reads back unchanged, beside a port or alone', () => {
     const key = ['/repo/a.md', 'preview'];
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 6006, key })))?.key, key);
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ key: ['x'] }))), { port: null, name: null, key: ['x'], dehydrate: false });
+    assert.deepEqual(sent(serveMessage({ port: 6006, key }))?.key, key);
+    assert.deepEqual(sent(serveMessage({ key: ['x'] })), { port: null, name: null, key: ['x'], dehydrate: false });
     const most = Array.from({ length: 8 }, (_, i) => String(i));
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 1, key: most })))?.key, most);
+    assert.deepEqual(sent(serveMessage({ port: 1, key: most }))?.key, most);
     const longest = ['é'.repeat(512)];
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 1, key: longest })))?.key, longest);
+    assert.deepEqual(sent(serveMessage({ port: 1, key: longest }))?.key, longest);
   });
 
   test('refuses a key the parser would drop or rewrite', () => {
@@ -285,31 +285,28 @@ describe('serveSequence runtime re-key', () => {
       'a', [], Array.from({ length: 9 }, (_, i) => String(i)), [1], ['ok', null], [''], ['   '],
       ['a'.repeat(513)], ['a\x07b'], ['a\u009bb'], ['a  b'], [' a'], ['a\nb'],
     ];
-    for (const key of refused) assert.throws(() => serveSequence({ port: 1, key }), RangeError, JSON.stringify(key));
+    for (const key of refused) assert.throws(() => serveMessage({ port: 1, key }), RangeError, JSON.stringify(key));
   });
 
-  test('an announcement without a key is unchanged byte for byte', () => {
-    assert.equal(
-      serveSequence({ port: 6006, path: '/x', dehydrate: true }),
-      '\x1b]367;serve;{"port":6006,"path":"/x","dehydrate":true,"v":1}\x07',
-    );
-    assert.equal(serveSequence({ dehydrate: true }), '\x1b]367;serve;{"dehydrate":true,"v":1}\x07');
+  test('a message without a key carries only what it states', () => {
+    assert.equal(JSON.stringify(serveMessage({ port: 6006, path: '/x', dehydrate: true })), '{"v":1,"verb":"serve","port":6006,"path":"/x","dehydrate":true}');
+    assert.equal(JSON.stringify(serveMessage({ dehydrate: true })), '{"v":1,"verb":"serve","dehydrate":true}');
   });
 });
 
 describe('save', () => {
   test('a serve save path is read under the path rule, and a bad one is dropped while the announcement stands', () => {
-    assert.equal(parseToolAnnounce(serve({ port: 6006, save: '/9f2c/save?x=1' }))?.save, '/9f2c/save?x=1');
+    assert.equal(parseToolAnnounce({ port: 6006, save: '/9f2c/save?x=1' })?.save, '/9f2c/save?x=1');
     for (const save of ['//evil.test/save', '/a b', 7]) {
-      const announce = parseToolAnnounce(serve({ port: 6006, path: '/view', save }));
+      const announce = parseToolAnnounce({ port: 6006, path: '/view', save });
       assert.deepEqual(announce, { port: 6006, path: '/view', name: null, key: null, dehydrate: false }, JSON.stringify(save));
     }
   });
 
-  test('serveSequence writes a save path the parser reads back, and refuses one it would drop or one without a port', () => {
-    assert.equal(parseToolAnnounce(content(serveSequence({ port: 6006, save: '/tok/save' })))?.save, '/tok/save');
-    for (const save of ['relative', '//evil.test/', '/a b']) assert.throws(() => serveSequence({ port: 1, save }), RangeError);
-    assert.throws(() => serveSequence({ save: '/tok/save', dehydrate: true }), RangeError);
+  test('serveMessage writes a save path the parser reads back, and refuses one it would drop or one without a port', () => {
+    assert.equal(sent(serveMessage({ port: 6006, save: '/tok/save' }))?.save, '/tok/save');
+    for (const save of ['relative', '//evil.test/', '/a b']) assert.throws(() => serveMessage({ port: 1, save }), RangeError);
+    assert.throws(() => serveMessage({ save: '/tok/save', dehydrate: true }), RangeError);
   });
 
   test('a reply round-trips, and its error text is control-stripped and bounded', () => {

@@ -12,7 +12,7 @@ The two sides talk over four channels. Only the save request is answered:
 
 | Channel | Direction | Carries |
 | - | - | - |
-| Escape sequences in the Tool's terminal output | Tool to host | everything the Tool tells the host |
+| [The host's channel](#the-channel), a local socket it names in the Tool's environment | Tool to host | everything the Tool tells the host |
 | The URL of the page's first request | host to Tool | a state to restore |
 | One HTTP request to the Tool's own port | host to Tool | "save now", and the Tool's answer |
 | The terminal's interrupt | host to Tool | "stop now" |
@@ -21,7 +21,7 @@ The two sides talk over four channels. Only the save request is answered:
 flowchart LR
   tool["Tool: a command and its server"]
   host["Host: a terminal and a page view"]
-  tool -- "OSC 367: serve, state, open, dehydrate" --> host
+  tool -- "channel: serve, state, open, dehydrate" --> host
   host -- "GET the page, first URL carries rehydrate" --> tool
   host -- "POST: save now" --> tool
   host -- "interrupt: stop now" --> tool
@@ -48,27 +48,60 @@ A host may leave out only what a Tool cannot notice:
 | `dehydrate: true` | stop the Tool while it is out of sight and start it again later with its state; a host that never does has left nothing out |
 | `open` with `place: "preview"` | reuse one preview pane; a host without one opens the file as any other |
 
-## Messages
+## The channel
 
-A Tool writes a message to its terminal as one escape sequence. The spaces here are for reading; none is written:
+A Tool tells its host things over a channel the host opens, never through its terminal output: anything can print to a terminal, a file shown with `cat` or a program on another machine, and the host must act only on what the Tool's own process says.
 
+### Finding the host
+
+A host puts these variables in the environment of every terminal it may run a Tool in:
+
+| Variable | Holds |
+| - | - |
+| `DOR_TOOL_SOCKET` | a Unix domain socket path, or a Windows named pipe (`\\.\pipe\…`) |
+| `DOR_TOOL_TOKEN` | the secret that shows a process is one the host started |
+| `DOR_TOOL_SESSION` | the terminal the process runs in, as the host names it |
+| `DOR_TOOL_RELAY` | optional: the absolute path of a program that delivers one message, given as its only argument, and exits 0 once the host took it |
+
+- A Tool sends over the socket when it can open it, and through the relay when it cannot: a Linux process under WSL holds a Windows pipe name it cannot open, and a shell script speaks no sockets.
+- A Tool with neither is outside a host. It sends nothing and runs anyway.
+- **A Tool never prints the token or passes it to a program it does not trust.** It is the only thing that tells the Tool's messages from anyone else's.
+
+### A message over the socket
+
+Each message takes one connection. Every line is one JSON object and a newline, and the host speaks first:
+
+1. Host: `{"kind":"challenge","nonce":"<N1>"}`.
+2. Tool: `{"kind":"hello","nonce":"<N2>","proof":"<P1>"}`, where `P1` is the lowercase hex HMAC-SHA256, keyed by the token, of `dor-control/client <N1>`. Each side makes its nonce fresh for each connection, a random string of at least 16 bytes.
+3. Host: `{"kind":"welcome","proof":"<P2>"}`, `P2` being the same over `dor-control/server <N2>`. **A Tool sends nothing more until it has checked `P2`**, and hangs up on a wrong one. A host hangs up on a wrong `P1`.
+4. Tool: `{"requestId":"dor-<id>","surfaceId":"<DOR_TOOL_SESSION>","method":"tool.message","params":<message>}`, where `<id>` is 1 to 128 of `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`.
+5. Host: one line, `{"requestId":"dor-<id>","ok":true}` when it took the message, or `"ok":false` with an `"error"`, then it closes.
+
+The token never crosses the socket. A host may serve other methods on the same socket; this protocol defines only `tool.message`.
+
+### Messages
+
+```json
+{"v": 1, "run": "k3J9x0", "verb": "state", "dirty": true}
 ```
-ESC ] 367 ; <verb> ; <json> BEL
-```
 
-- `<verb>` is `serve`, `state`, `open`, or `dehydrate`.
-- `<json>` is one JSON object of at most 4,096 bytes, with `"v": 1`. A host ignores a message without it, one whose `v` it does not speak, and any field it does not know.
-- The sequence ends at `BEL` or at `ESC \`; a host accepts both. A Tool writes no raw control character inside it: JSON already escapes U+0000 to U+001F, and a Tool escapes U+007F to U+009F as `\u00XX` too, since one of those can end the sequence early.
-- A host consumes every `OSC 367` sequence, including malformed ones and verbs it does not know, shows none of it, and never replies.
+- `verb` is `serve`, `state`, `open`, or `dehydrate`; the other fields are the verb's, below.
+- A message is one JSON object of at most 4,096 bytes, with `"v": 1`. A host refuses one without it, or one whose `v` it does not speak, and ignores any field it does not know.
 - **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.1, counts its text and not the wire.
-- A host ignores a malformed message whole. `serve` is the exception: a host ignores each invalid field of one and keeps the rest.
-- No other terminal uses the number. The published sequence lists of xterm, iTerm2, WezTerm, ConEmu, mintty and DomTerm, and the terminfo.dev table, were read in 2026-12; none assigns `OSC 367`, and the nearest is mintty's `OSC 440`. A terminal that is not a host ignores it, as terminals do every `OSC` they do not know.
+- A host refuses a malformed message whole. `serve` is the exception: a host ignores each invalid field of one and keeps the rest.
+- It must treat every field as untrusted text: bound it, drop control characters, and never let a path name another machine.
 
-Terminal output is not trusted. A file printed with `cat`, or a program on another machine, can write these bytes too. A host must act on a message only when it comes from the output of a command the host itself started as a Tool, during that run. It must treat every field as untrusted text: bound it, drop control characters, and never let a path name another machine.
+### Runs
+
+- **`run` names the run that sends the message**: 1 to 64 of `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`, made fresh by the Tool for each run and the same in all its messages. A shell script can use its process id, `$$`.
+- **A host acts on a message only for the run its terminal is running now**, the command it started as a Tool. It binds that run to the first `run` it takes while the run lives, and refuses every other.
+- A host refuses for good a `run` it bound to an earlier run, so a message from a previous run never lands on the next.
+- A message may reach a host before the terminal reports its command started, or after it reports the command ended. A host gives the first up to five seconds for its run to start, and still takes the second, from the run that just ended, until the next one starts.
+- A Tool that sends `dehydrate` waits for the host's answer before it exits, so the host has the state before it sees the run end.
 
 ### `serve`
 
-Written once the Tool's server is listening, and again whenever a field changes.
+Sent once the Tool's server is listening, and again whenever a field changes.
 
 | Field | Type | Meaning |
 | - | - | - |
@@ -87,16 +120,16 @@ Written once the Tool's server is listening, and again whenever a field changes.
 ### `state`
 
 ```json
-{"v": 1, "dirty": true}
+{"v": 1, "run": "k3J9x0", "verb": "state", "dirty": true}
 ```
 
-Written whenever the Tool's unsaved state changes. A host starts each run not knowing, and takes the latest report. A report is never a save and never permission to stop the Tool.
+Sent whenever the Tool's unsaved state changes. A host starts each run not knowing, and takes the latest report. A report is never a save and never permission to stop the Tool.
 
 ### `open`
 
 ```json
-{"v": 1, "path": "/abs/notes/todo.md", "place": "preview", "trusted": true}
-{"v": 1, "path": "/abs/notes/other.md", "place": "self", "fragment": "second-heading"}
+{"v": 1, "run": "k3J9x0", "verb": "open", "path": "/abs/notes/todo.md", "place": "preview", "trusted": true}
+{"v": 1, "run": "k3J9x0", "verb": "open", "path": "/abs/notes/other.md", "place": "self", "fragment": "second-heading"}
 ```
 
 | Field | Type | Meaning |
@@ -108,7 +141,7 @@ Written whenever the Tool's unsaved state changes. A host starts each run not kn
 
 - **`place` says where, and `trusted` says who chose.** A Tool sets `trusted: true` only for a file the user picked directly, as in a file listing. It leaves it out for a target that came from content, such as a link in a document, whose author chose it.
 - **A host asks before it opens a target that is not trusted and would run script of its own**, such as an HTML file, and opens nothing if the user declines. It does not ask for a trusted one. A host cannot check the claim: it protects a user from content passing through an honest Tool, and is no defence against the Tool itself.
-- **The Tool gets no answer.** It cannot tell an `open` that worked from one the host refused or the user cancelled.
+- **The host's answer says only that it took the message.** A Tool cannot tell an `open` that worked from one the user cancelled or that failed later.
 - A host passes a `fragment` unread to the run it starts for the target, in [`rehydrate`](#restoring-state). It is lost when the host shows a pane that already has the target.
 - What a `fragment` names is the target Tool's to decide. For a Markdown heading, use the rule GitHub does, so that two Tools agree: lowercase the heading's text, drop every character but letters, digits, `_`, `-`, and spaces, turn each space into `-`, and give a repeat `-1`, `-2`, and so on.
 - **`place: "self"` stops the sender.** The host checks that it can open the target, asks the user if the Tool reported `dirty: true`, then [interrupts the Tool](#stopping-and-restoring) and puts the target in its pane. From a Tool that was not started on a file or folder, there is nothing for Back to return to, so the host opens the target in another pane and leaves the Tool running. It stops nothing when the Tool or another pane already shows the target; it shows that pane.
@@ -116,10 +149,10 @@ Written whenever the Tool's unsaved state changes. A host starts each run not kn
 ### `dehydrate`
 
 ```json
-{"v": 1, "state": {"tab": "open", "scroll": 1240}}
+{"v": 1, "run": "k3J9x0", "verb": "dehydrate", "state": {"tab": "open", "scroll": 1240}}
 ```
 
-A small state the Tool writes after the host's interrupt, just before it exits. `state` is any JSON value except `null`, and means nothing to the host. A Tool with nothing to restore writes `{"v": 1}` with no `state`, which tells the host not to wait for one. A host keeps a state only from a run that announced `dehydrate: true`, only when it is written after the host's own interrupt, and only the last. It keeps the `state` value and nothing else from the message. [Restoring state](#restoring-state) has the size limit.
+A small state the Tool sends after the host's interrupt, just before it exits. `state` is any JSON value except `null`, and means nothing to the host. A Tool with nothing to restore sends one with no `state`, which tells the host not to wait for one. A host keeps a state only from a run that announced `dehydrate: true`, only when it is sent after the host's own interrupt, and only the last. It keeps the `state` value and nothing else from the message. [Restoring state](#restoring-state) has the size limit.
 
 ## The page
 
@@ -174,7 +207,7 @@ A host stops a Tool with the terminal's interrupt, the one a person sends by pre
 - **A Tool cannot tell the host's interrupt from a person's.** Both mean stop.
 - **A Tool with a terminal interface that reads keys itself** receives the interrupt as the byte `0x03`, with no signal. If it announced `dehydrate: true` it must treat that byte as stop, so it cannot use Ctrl+C for anything else.
 
-A Tool that announced `dehydrate: true` promises that its command and arguments alone start it correctly: the host runs the same command again, in the same directory. A host that may stop such a Tool may also close its pane without asking. Such a Tool may write a [`dehydrate`](#dehydrate) message before it exits. The state only adds fidelity: a scroll position, an open tab. It is never a document; unsaved work belongs to [`state` and saving](#saving).
+A Tool that announced `dehydrate: true` promises that its command and arguments alone start it correctly: the host runs the same command again, in the same directory. A host that may stop such a Tool may also close its pane without asking. Such a Tool may send a [`dehydrate`](#dehydrate) message before it exits. The state only adds fidelity: a scroll position, an open tab. It is never a document; unsaved work belongs to [`state` and saving](#saving).
 
 ### Restoring state
 

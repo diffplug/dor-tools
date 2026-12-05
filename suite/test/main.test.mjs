@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, test } from 'node:test';
-import { parseToolAnnounce } from '@dor-tools/api/osc';
+import { fakeHost } from '../../scaffold/test/fake-host.mjs';
 
 // `dist/main.js`, which the package's `dormouse.yml` runs as a user Tool.
 const main = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -15,20 +15,20 @@ let base;
 beforeEach(async () => { base = await realpath(await mkdtemp(join(tmpdir(), 'dor-builtin-main-'))); });
 afterEach(async () => { await rm(base, { recursive: true, force: true }); });
 
-/** Runs `main` with `args`; resolves with its output once it announces. */
+/** Runs `main` with `args` under a host of its own; resolves with its output once it announces. */
 async function announce(args) {
-  const child = spawn(process.execPath, [main, ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const host = await fakeHost();
+  const child = spawn(process.execPath, [main, ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...host.env } });
   const exited = once(child, 'exit');
+  exited.finally(() => host.close());
   let output = '';
-  const serve = await new Promise((resolve, reject) => {
-    child.once('exit', code => reject(new Error(`exited early: ${code}`)));
-    setTimeout(() => reject(new Error(`no announcement: ${JSON.stringify(output)}`)), 5_000).unref();
-    child.stdout.on('data', chunk => {
-      output += chunk;
-      const match = /\x1b\]367;(serve;[^\x07]*)\x07/.exec(output);
-      if (match) resolve(parseToolAnnounce(match[1]));
-    });
-  }).catch(error => { child.kill(); throw error; });
+  child.stdout.on('data', chunk => { output += chunk; });
+  const serve = await Promise.race([
+    host.message(message => message.verb === 'serve'),
+    exited.then(([code]) => { throw new Error(`exited early: ${code}`); }),
+  ]).catch(error => { child.kill(); throw error; });
+  // The title follows the host's answer to `serve`.
+  while (!output && child.exitCode === null) await delay(20);
   return { child, exited, serve, output: () => output };
 }
 
