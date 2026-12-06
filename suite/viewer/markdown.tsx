@@ -45,6 +45,12 @@ const changes = new Signal();
 const update = (change: Partial<typeof store>) => { store = { ...store, ...change }; changes.emit(); };
 const usePage = () => useSyncExternalStore(changes.subscribe, () => store);
 const editorRef = createRef<MDXEditorMethods>();
+/** The Images toggle, which gets focus back when the panel closes. */
+const imagesButton = createRef<HTMLButtonElement>();
+function closePanel() {
+  update({ panel: false });
+  imagesButton.current?.focus();
+}
 let realm: Realm | undefined;
 /** The Page's key, and the generation each document image's URL carries, so
  * a reload shows pixels changed on disk: remounting alone keeps stale ones. */
@@ -336,7 +342,8 @@ function Controls() {
   return (
     <div className="controls">
       <span className="state" role="status">{stateLabel(doc)}</span>
-      <button type="button" aria-pressed={panel} data-tip="List and rename this document's images" onClick={() => update({ panel: !panel })}>Images{images.length ? ` (${images.length})` : ''}</button>
+      <button type="button" ref={imagesButton} aria-pressed={panel} data-tip="List and rename this document's images"
+        onClick={() => update({ panel: !panel })} onKeyDown={event => { if (event.key === 'Escape' && panel) closePanel(); }}>Images{images.length ? ` (${images.length})` : ''}</button>
       <button type="button" data-tip="Reload from disk" onClick={() => void session.reload()}>Reload</button>
       <SaveButton className="save" state={doc} onSave={() => void session.save()} />
     </div>
@@ -413,7 +420,7 @@ function ErrorBanner() {
 function Panel({ editor }: { editor: LexicalEditor }) {
   const { images } = usePage();
   const content = editor.getRootElement()?.closest('.mdxeditor-diff-source-wrapper');
-  return content ? createPortal(<ImagesPanel editor={editor} sources={images} generation={loads} onEdit={editImage} />, content) : null;
+  return content ? createPortal(<ImagesPanel editor={editor} sources={images} generation={loads} onEdit={editImage} onClose={closePanel} />, content) : null;
 }
 
 function Page({ markdown }: { markdown: string }) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { headingIds, isWebLink, markdownLink } from '../src/markdown-links';
 import { openVerb } from './images-panel';
+import { chooseByNumber } from './numbered-choices';
 
 /** The rendered heading `fragment` names. Ids are derived when a fragment is
  * followed, never written into the document or kept in sync while editing. */
@@ -19,8 +20,9 @@ export function MarkdownNavigation({ follow, edit }: {
   follow(href: string, place: 'self' | 'new'): void;
   edit(anchor: HTMLAnchorElement): void;
 }) {
-  /** `link` is the anchor the menu opened on; an image's menu has none. */
-  const [menu, setMenu] = useState<{ href: string; link?: HTMLAnchorElement; x: number; y: number } | null>(null);
+  /** `link` is the anchor the menu opened on, an image's menu has none;
+   * `from` held focus before the menu took it, and gets it back. */
+  const [menu, setMenu] = useState<{ href: string; link?: HTMLAnchorElement; from: Element | null; x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const anchor = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLAnchorElement>('.prose a[href]') : null;
@@ -47,7 +49,7 @@ export function MarkdownNavigation({ follow, edit }: {
       const href = link ? link.getAttribute('href') : documentImage(event.target);
       if (!href || !markdownLink(href)) return;
       event.preventDefault(); event.stopPropagation();
-      setMenu({ href, link, x: event.clientX, y: event.clientY });
+      setMenu({ href, link, from: document.activeElement, x: event.clientX, y: event.clientY });
     };
     document.addEventListener('click', click, true);
     document.addEventListener('dblclick', doubleClick, true);
@@ -63,7 +65,10 @@ export function MarkdownNavigation({ follow, edit }: {
     menuRef.current?.querySelector('button')?.focus();
     const close = (event: Event) => { if (!menuRef.current?.contains(event.target as Node)) setMenu(null); };
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMenu(null); menu.link?.focus(); }
+      // Tab too, so focus never lands past a menu that stays open.
+      if (event.key === 'Escape' || event.key === 'Tab') {
+        event.preventDefault(); event.stopPropagation(); setMenu(null); (menu.from as HTMLElement | null)?.focus();
+      }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const buttons = [...(menuRef.current?.querySelectorAll('button') ?? [])];
@@ -76,8 +81,9 @@ export function MarkdownNavigation({ follow, edit }: {
     return () => { document.removeEventListener('pointerdown', close, true); document.removeEventListener('keydown', key, true); };
   }, [menu]);
   if (!menu) return null;
-  return <div ref={menuRef} className="md-link-menu" role="menu" style={{ left: Math.max(0, Math.min(menu.x, innerWidth - 215)), top: Math.max(0, Math.min(menu.y, innerHeight - 72)) }}>
-    <button role="menuitem" onClick={() => { follow(menu.href, 'new'); setMenu(null); }}>Open in another surface</button>
-    <button role="menuitem" onClick={() => { if (menu.link) edit(menu.link); else follow(menu.href, 'self'); setMenu(null); }}>{menu.link ? 'Edit link' : `${openVerb(menu.href)} image`}</button>
+  return <div ref={menuRef} className="md-link-menu" role="menu" onKeyDown={event => chooseByNumber(event.nativeEvent, event.currentTarget)}
+    style={{ left: Math.max(0, Math.min(menu.x, innerWidth - 215)), top: Math.max(0, Math.min(menu.y, innerHeight - 72)) }}>
+    <button role="menuitem" onClick={() => { follow(menu.href, 'new'); setMenu(null); }}><kbd>1</kbd> Open in another surface</button>
+    <button role="menuitem" onClick={() => { if (menu.link) edit(menu.link); else follow(menu.href, 'self'); setMenu(null); }}><kbd>2</kbd> {menu.link ? 'Edit link' : `${openVerb(menu.href)} image`}</button>
   </div>;
 }

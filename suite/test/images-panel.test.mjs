@@ -88,6 +88,10 @@ test('the rename field leaves an IME\'s Enter and Escape to the composition', ()
   renameKey(keydown('Enter'), () => done.push('commit'), () => done.push('revert'));
   renameKey(keydown('Escape'), () => done.push('commit'), () => done.push('revert'));
   assert.deepEqual(done, ['commit', 'revert']);
+  // Nothing to revert: Escape is left to close the panel.
+  const escape = keydown('Escape');
+  renameKey(escape, () => done.push('commit'), null);
+  assert.deepEqual(escape.calls, []);
 });
 
 test('one image spelled several ways is one row, and a rename rewrites every spelling', async () => {

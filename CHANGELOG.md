@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- The editors' "Discard unsaved changes?" prompt numbers its choices, `1` Keep edits (was Cancel) and `2` Discard and reload, and pressing a digit chooses at once; Enter and Escape still keep the edits.
+- The Markdown editor's link and image menu numbers its two choices and takes their digits; Escape or Tab closes it and gives focus back to the editor.
+- The Markdown editor's Images panel closes on Escape, from the panel or its toggle, and gives focus back to the toggle. Escape in a rename field still reverts an unfinished rename first.
+- Hover highlights apply only on a device with a fine pointer that hovers, so a tap on a phone no longer leaves a button or folder row highlighted; on touch, a table's row and column tools always show.
+- The Tools' own buttons shrink slightly while pressed, unless the system asks for reduced motion, and under reduced motion the Markdown editor's image settings dialog fades in without its rise and zoom.
+
 ### Fixed
 
 - `localRealpath` in `@dor-tools/scaffold/server` applies a `..` in a symlink's target only after following the components before it, as the filesystem does, instead of collapsing it first: for `a -> b/..`, where `b` is itself a link, it now answers where opening `a` leads.

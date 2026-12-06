@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+import { editorPage } from '../dist/editor-page.js';
 import { load } from './bundle.mjs';
 
 // A framed page's globals: the host is the parent window, and the viewer's
@@ -102,6 +104,30 @@ for (const answer of ['cancel', 'discard']) {
     assert.equal(doc.dirty(), answer === 'cancel');
   });
 }
+
+test('the discard prompt numbers its choices, and a digit chooses at once: 1 keeps the edits, 2 discards them', async () => {
+  for (const [digit, text] of [['1', 'unsaved'], ['2', 'original']]) {
+    const { window: w } = new JSDOM(editorPage('doc.md'));
+    const dialog = w.document.getElementById('confirm');
+    // What a browser does and jsdom does not: the prompt focuses its first
+    // choice, and a choice closes its `method=dialog` form with its value.
+    dialog.showModal = () => { dialog.setAttribute('open', ''); dialog.querySelector('button').focus(); };
+    for (const button of dialog.querySelectorAll('button')) {
+      button.addEventListener('click', event => { event.preventDefault(); dialog.returnValue = button.value; dialog.dispatchEvent(new w.Event('close')); });
+    }
+    assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['1 Keep edits', '2 Discard and reload']);
+    globalThis.document = w.document;
+    const { doc, edit, held } = session();
+    await doc.load();
+    edit('unsaved');
+    const reloading = doc.reload();
+    const key = init => !w.document.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    assert.equal(key({ key: digit, metaKey: true }), false, 'a shortcut is not a choice');
+    assert.equal(key({ key: digit }), true, digit);
+    await reloading;
+    assert.equal(held.text, text);
+  }
+});
 
 test('edits immediately after applying a reload are never rebased as saved', async () => {
   let applies = 0;

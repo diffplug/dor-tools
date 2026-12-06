@@ -114,11 +114,12 @@ export function renameImageSources(root: LexicalEditor, from: string, to: string
 }
 
 /** The rename field's keys: Enter commits and Escape reverts, except while an
- * IME composition owns the key. */
-export function renameKey(event: KeyboardEvent, commit: () => void, revert: () => void): void {
+ * IME composition owns the key. With nothing to revert (`revert` null), Escape
+ * is left to close the panel. */
+export function renameKey(event: KeyboardEvent, commit: () => void, revert: (() => void) | null): void {
   if (isComposingKey(event.nativeEvent)) return;
   if (event.key === 'Enter') { event.preventDefault(); commit(); }
-  if (event.key === 'Escape') { event.preventDefault(); revert(); }
+  if (event.key === 'Escape' && revert) { event.preventDefault(); revert(); }
 }
 
 function ImageRow({ src, editor, generation, onEdit }: { src: string; editor: LexicalEditor; generation: number; onEdit(path: string): void }) {
@@ -145,7 +146,7 @@ function ImageRow({ src, editor, generation, onEdit }: { src: string; editor: Le
         : <input className="image-name" value={draft} disabled={state.busy} aria-label={`Rename ${name}`} spellCheck={false}
             onChange={event => { setDraft(event.target.value); setState({}); }}
             onBlur={() => void commit()}
-            onKeyDown={event => renameKey(event, () => void commit(), () => { setDraft(name); setState({}); })} />}
+            onKeyDown={event => renameKey(event, () => void commit(), draft === name && !state.error ? null : () => { setDraft(name); setState({}); })} />}
       {openable !== null && <button type="button" className="image-edit" data-tip-text={`${openVerb(openable)} ${name}`} onClick={() => onEdit(openable)}>{openVerb(openable)}</button>}
       {folder && <span className="image-folder" data-tip-text={path!}>{folder}</span>}
       {state.error && <span className="image-error" role="alert">{state.error}</span>}
@@ -155,10 +156,11 @@ function ImageRow({ src, editor, generation, onEdit }: { src: string; editor: Le
 
 /** Every image the document shows; local ones rename on disk at once, and
  * their links in the document change with the next save. Each opens as a
- * document through `onEdit`. */
-export function ImagesPanel({ editor, sources, generation, onEdit }: { editor: LexicalEditor; sources: string[]; generation: number; onEdit(path: string): void }) {
+ * document through `onEdit`. Escape that nothing inside took calls `onClose`. */
+export function ImagesPanel({ editor, sources, generation, onEdit, onClose }: { editor: LexicalEditor; sources: string[]; generation: number; onEdit(path: string): void; onClose(): void }) {
   return (
-    <section className="images-panel" aria-label="Images">
+    <section className="images-panel" aria-label="Images"
+      onKeyDown={event => { if (event.key === 'Escape' && !event.isDefaultPrevented() && !isComposingKey(event.nativeEvent)) onClose(); }}>
       {sources.length
         ? <ul>{sources.map(src => <ImageRow key={src} src={src} editor={editor} generation={generation} onEdit={onEdit} />)}</ul>
         : <p>No images. Paste one to save it beside this file.</p>}
