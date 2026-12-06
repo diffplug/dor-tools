@@ -18,15 +18,21 @@ The two sides talk over five channels. Only the save request is answered:
 | One HTTP request to the Tool's own port | host to Tool | "save now", and the Tool's answer |
 | The terminal's interrupt | host to Tool | "stop now" |
 
+One run, in order. Each solid arrow from the Tool is an OSC 367 sequence it writes to its terminal, ending with the run's key:
+
 ```mermaid
-flowchart LR
-  tool["Tool: a command and its server"]
-  host["Host: a terminal and a page view"]
-  host -- "DOR_TOOL_KEY, as the run starts" --> tool
-  tool -- "OSC 367 with the key: serve, state, open, dehydrate" --> host
-  host -- "GET the page, first URL carries rehydrate" --> tool
-  host -- "POST: save now" --> tool
-  host -- "interrupt: stop now" --> tool
+sequenceDiagram
+  participant H as Host
+  participant T as Tool
+  H->>T: start the command, with DOR_TOOL_KEY in its environment
+  T->>H: serve, with its port
+  H->>T: GET the page, the first URL carrying rehydrate
+  T->>H: state, dirty
+  H->>T: POST to the save path, save now
+  T-->>H: 200, dirty false
+  H->>T: interrupt, stop now
+  T->>H: dehydrate, with a state
+  Note over T,H: the Tool exits, and its key is dead
 ```
 
 ## What a host must do
