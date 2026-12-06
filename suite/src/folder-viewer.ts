@@ -7,9 +7,9 @@ import { dehydrateSequence, openSequence, readRehydrateParam, REHYDRATE_PARAM, v
 import { byDisplayOrder, FOLDER_BODY_LIMIT, FOLDER_CSP, folderViewerPage } from './folder-viewer-page.js';
 import { viewerAsset } from './viewer-assets.js';
 import { readUpTo } from './editable-file.js';
-import { announceTool, isInsideRoot, localRealpath, openRegularFile, readJsonBody, reply, resolveInside, startToolServer } from '@dor-tools/scaffold/server';
+import { announceTool, isInsideRoot, localRealpath, openRegularFile, readJsonBody, reply, resolveInside, startToolServer, tellHost } from '@dor-tools/scaffold/server';
 import { HttpError, pathSegments } from '@dor-tools/scaffold/shared';
-import { viewerTitle } from './file-viewer-format.js';
+import { SAMPLE_KEY, viewerTitle } from './file-viewer-format.js';
 
 /** Entries one listing returns. */
 const ENTRY_LIMIT = 5000;
@@ -96,12 +96,12 @@ export function readFolderViewState(value: unknown): FolderViewState | null {
   };
 }
 
-/** The view state as a `dehydrate` sequence, dropping the last expansions
- * until it fits the host's bound: fidelity, never correctness. */
-export function folderDehydrateSequence(state: FolderViewState): string {
+/** The view state as a `dehydrate` sequence under the run's `key`, dropping
+ * the last expansions until it fits the host's bound: fidelity, never correctness. */
+export function folderDehydrateSequence(state: FolderViewState, key: string): string {
   for (let keep = state.expanded.length; ; keep = Math.floor(keep / 2)) {
     try {
-      return dehydrateSequence({ ...state, expanded: state.expanded.slice(0, keep) });
+      return dehydrateSequence({ ...state, expanded: state.expanded.slice(0, keep) }, key);
     } catch (error) {
       if (!(error instanceof RangeError) || keep === 0) throw error;
     }
@@ -240,40 +240,40 @@ export async function startFolderViewer(
 }
 
 /** The `dor __view-folder <dir>` entry: starts the viewer, which outlives the
- * call, and returns its title and OSC 367 announcement for the caller to print.
+ * call, and tells the host its title and OSC 367 announcement (`announceTool`).
  * Select and activate write OSC 367 `open` to this Tool's terminal, in the
  * order the page sends them; the host answers nothing, showing a failure in
  * the preview slot. It is safe to stop: on Ctrl+C it writes its view as a
  * `dehydrate` payload, and a rehydrated run reopens as it was from the
  * `rehydrate` parameter of its page's first request; anything else starts
  * collapsed. */
-export async function runFolderViewer(dir: string): Promise<string> {
-  const viewer = await startFolderViewer(dir, { open: oscOpen(text => process.stdout.write(text)) });
-  return announceTool(viewer, viewerTitle(viewer.root), {
-    dehydrate: () => {
+export async function runFolderViewer(dir: string): Promise<void> {
+  const viewer = await startFolderViewer(dir, { open: oscOpen(tellHost) });
+  announceTool(viewer, viewerTitle(viewer.root), {
+    dehydrate: key => {
       const view = viewer.viewState();
       // With no view reported, it says it kept nothing, so a navigation never waits.
-      return view ? folderDehydrateSequence(view) : dehydrateSequence();
+      return view ? folderDehydrateSequence(view, key) : dehydrateSequence(undefined, key);
     },
   });
 }
 
-/** Writes each open as an OSC 367 `open`. A path the host would refuse (a
- * control character, a UNC root, over the length limit) answers an error the
- * page shows, rather than throwing into a 500. */
-export function oscOpen(write: (text: string) => void): FolderOpen {
+/** Tells the host each open as an OSC 367 `open`, through `tell`. A path the
+ * host would refuse (a control character, a UNC root, over the length limit)
+ * answers an error the page shows, rather than throwing into a 500. */
+export function oscOpen(tell: (message: (key: string) => string) => void): FolderOpen {
   return async (path, preview) => {
-    let sequence: string;
+    // The user picked this path in the listing.
+    const message = (key: string) => openSequence({ path, place: preview ? 'preview' : 'new', trusted: true }, key);
     try {
       if (!validToolOpenPath(path)) throw new RangeError('invalid Tool open path');
-      // The user picked this path in the listing.
-      sequence = openSequence({ path, place: preview ? 'preview' : 'new', trusted: true });
+      message(SAMPLE_KEY);
     } catch {
       // A field can fit its own bound while JSON escaping exceeds the host's
       // serialized payload cap. Report that refusal to the page without a write.
       return { ok: false, error: `Cannot open ${JSON.stringify(path)} from a Tool` };
     }
-    write(sequence);
+    tell(message);
     return { ok: true, status: 'sent' };
   };
 }

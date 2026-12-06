@@ -11,7 +11,7 @@ if (!builtin || target === undefined || rest.length) {
   process.exitCode = 2;
 } else {
   try {
-    process.stdout.write(builtin.opens === 'folder' ? await runFolderViewer(target) : await runFileViewer(target, builtin.format));
+    await (builtin.opens === 'folder' ? runFolderViewer(target) : runFileViewer(target, builtin.format));
   } catch (error) {
     process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;

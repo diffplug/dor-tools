@@ -58,12 +58,12 @@ export function pathSegments(path: string, { strict = false } = {}): string[] | 
   return refused ? null : parts;
 }
 
-/** What a Tool prints for its caller: an OSC 2 `title`, when it has one, with
- * its controls dropped, since a file name can carry an OSC terminator, then the
- * OSC 367 `serve` announcement, with the Tool's `save` path when it has one,
- * declaring `dehydrate` when the Tool emits its state on the graceful-stop
- * signal. */
-export function toolAnnouncement(tool: { port: number; path: string; save?: string }, title?: string, { dehydrate = false } = {}): string {
+/** What a Tool writes to its terminal once it listens: an OSC 2 `title`, when
+ * it has one, with its controls dropped, since a file name can carry an OSC
+ * terminator, then the OSC 367 `serve` announcement under the run's `key`, with
+ * the Tool's `save` path when it has one, declaring `dehydrate` when the Tool
+ * emits its state on the graceful-stop signal. */
+export function toolAnnouncement(tool: { port: number; path: string; save?: string }, key: string, { title, dehydrate = false }: { title?: string; dehydrate?: boolean } = {}): string {
   const osc2 = title === undefined ? '' : `\x1b]2;${Array.from(title).filter(c => !CONTROLS.test(c)).join('')}\x07`;
-  return `${osc2}${serveSequence({ port: tool.port, path: tool.path, save: tool.save, dehydrate: dehydrate || undefined })}`;
+  return `${osc2}${serveSequence({ port: tool.port, path: tool.path, save: tool.save, dehydrate: dehydrate || undefined }, key)}`;
 }

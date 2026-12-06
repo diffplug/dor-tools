@@ -1,7 +1,8 @@
 /**
  * OSC 367 — the Dor Tool announcement (`docs/specs/dor-tool.md` -> OSC 367).
  * `DOR` on a phone keypad; registered in `docs/specs/terminal-escapes.md`.
- * A Tool writes these sequences to its terminal; its host parses them.
+ * A Tool writes these sequences to its terminal, each ending with its run's
+ * key; its host acts on one only when that key is the live run's.
  *
  * **The announcement never mints a tool.** `port` selects among the ports the
  * scan already sees; an announced port that nothing bound frames nothing.
@@ -29,6 +30,25 @@ const encoder = new TextEncoder();
  *  cannot, so it is never encoded. */
 function withinBytes(value: string, limit: number): boolean {
   return value.length <= limit && encoder.encode(value).length <= limit;
+}
+
+/** The environment variable a host gives a Tool's process its run's key in. */
+export const TOOL_KEY_ENV = 'DOR_TOOL_KEY';
+
+/** A run's key as a host makes it: 128 random bits, unpadded base64url. */
+export function validToolKey(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{22}$/.test(value);
+}
+
+/** `content`, everything after `367;`, without the `;<key>` that ends it, when
+ *  that key is the live run's `key`, compared in constant time; null for any
+ *  other key, none, or no live run (`key` empty). */
+export function keyedToolContent(content: string, key: string): string | null {
+  const at = content.lastIndexOf(';');
+  const given = at < 0 ? '' : content.slice(at + 1);
+  let differs = key.length === 0 || given.length !== key.length ? 1 : 0;
+  for (let i = 0; i < key.length; i++) differs |= key.charCodeAt(i) ^ given.charCodeAt(i);
+  return differs === 0 ? content.slice(0, at) : null;
 }
 
 export type ToolAnnounce = {
@@ -192,9 +212,9 @@ export interface ServeOptions {
 
 /** The `serve` announcement a Tool writes once its server listens: the port to
  * frame and, optionally, the same-origin path to open on it, whether the host
- * may stop it while idle, and a runtime re-key. Throws on a value the host
- * would ignore. */
-export function serveSequence({ port, path, save, dehydrate, key }: ServeOptions): string {
+ * may stop it while idle, and a runtime re-key; `runKey` is the run's key.
+ * Throws on a value the host would ignore. */
+export function serveSequence({ port, path, save, dehydrate, key }: ServeOptions, runKey: string): string {
   if (port !== undefined && readPort(port) === null) throw new RangeError(`not a TCP port: ${port}`);
   if (path !== undefined && (port === undefined || !validToolServePath(path))) throw new RangeError(`not a same-origin path: ${JSON.stringify(path)}`);
   if (save !== undefined && (port === undefined || !validToolServePath(save))) throw new RangeError(`not a same-origin save path: ${JSON.stringify(save)}`);
@@ -208,24 +228,24 @@ export function serveSequence({ port, path, save, dehydrate, key }: ServeOptions
     ...(save !== undefined ? { save } : {}),
     ...(dehydrate !== undefined ? { dehydrate } : {}),
     ...(key !== undefined ? { key } : {}), v: 1,
-  });
+  }, runKey);
 }
 
 /** The `state` report a Tool writes whenever its unsaved state changes. */
-export function stateSequence({ dirty }: ToolState): string {
+export function stateSequence({ dirty }: ToolState, key: string): string {
   if (typeof dirty !== 'boolean') throw new TypeError('dirty must be a boolean');
-  return sequence('state', { v: 1, dirty });
+  return sequence('state', { v: 1, dirty }, key);
 }
 
 /** The `open` request a Tool writes to show `path` in the preview pane, in
  * place of itself, or in another pane (`place`), `trusted` only for a file the
  * user picked in its page. The host answers nothing. Throws on values it would
  * ignore. */
-export function openSequence({ path, place, trusted, fragment }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>): string {
+export function openSequence({ path, place, trusted, fragment }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>, key: string): string {
   if (!validToolOpenPath(path)) throw new RangeError(`not an absolute path: ${JSON.stringify(path)}`);
   if (!validOpenFields(place, trusted, fragment)) throw new TypeError('invalid open place, trusted, or fragment');
   // JSON drops the undefined fields.
-  return sequence('open', { v: 1, path, place, trusted, fragment });
+  return sequence('open', { v: 1, path, place, trusted, fragment }, key);
 }
 
 export interface ToolDehydrate {
@@ -248,18 +268,11 @@ export function parseToolDehydrate(content: string): ToolDehydrate | null {
  * before it exits: small JSON it reads back with `readRehydrateParam` when the
  * host restarts it, or, with no `state`, word that it kept nothing. Never a
  * document — the host drops one past its limit, so this throws instead. */
-export function dehydrateSequence(state?: unknown): string {
+export function dehydrateSequence(state: unknown, key: string): string {
   if (state === null) throw new TypeError('dehydrate state must be a JSON value other than null');
-  if (state === undefined) return sequence('dehydrate', { v: 1 });
+  if (state === undefined) return sequence('dehydrate', { v: 1 }, key);
   if (rehydrateValue({ v: 1, state }) === null) throw new RangeError('dehydrate state exceeds its encoded size limit');
-  return sequence('dehydrate', { v: 1, state }, escapeC1);
-}
-
-/** JSON leaves DEL and the C1 controls raw, and a C1 ST inside a string would
- *  end the sequence early; the state is the Tool's own, so escape rather than
- *  refuse (docs/specs/dor-tool.rationale.md -> OSC 367). */
-function escapeC1(raw: string): string {
-  return raw.replace(/[\u007f-\u009f]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return sequence('dehydrate', { v: 1, state }, key);
 }
 
 /** What a rehydrated Tool's page was handed in its first request's
@@ -374,10 +387,14 @@ export function toolSaveReply({ dirty, error }: ToolSaveReply): string {
   return body;
 }
 
-function sequence(verb: string, payload: object, encode: (raw: string) => string = raw => raw): string {
+/** JSON leaves DEL and the C1 controls raw, and a C1 ST inside a string would
+ *  end the sequence early; a `dehydrate` state is the Tool's own, so escape
+ *  rather than refuse (docs/specs/dor-tool.rationale.md -> OSC 367). */
+function sequence(verb: string, payload: object, key: string): string {
+  if (!validToolKey(key)) throw new RangeError('not a run\'s key');
   // JSON escaping can expand a field beyond its own bound. The host caps the
   // serialized payload before parsing, so never emit a sequence it will ignore.
-  const raw = encode(JSON.stringify(payload));
+  const raw = JSON.stringify(payload).replace(/[\u007f-\u009f]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
   if (!withinBytes(raw, TOOL_PAYLOAD_LIMIT)) throw new RangeError('Tool payload exceeds its serialized size limit');
-  return `\x1b]367;${verb};${raw}\x07`;
+  return `\x1b]367;${verb};${raw};${key}\x07`;
 }

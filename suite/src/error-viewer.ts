@@ -19,8 +19,7 @@ export async function startErrorViewer(target: string, message: string): Promise
 }
 
 /** The `dor __view-error <target> <message>` entry: starts the viewer, which
- * outlives the call, and returns its title and OSC 367 announcement. */
-export async function runErrorViewer(target: string, message: string): Promise<string> {
-  const viewer = await startErrorViewer(target, message);
-  return announceTool(viewer, viewerTitle(target));
+ * outlives the call, and tells the host its title and OSC 367 announcement. */
+export async function runErrorViewer(target: string, message: string): Promise<void> {
+  announceTool(await startErrorViewer(target, message), viewerTitle(target));
 }

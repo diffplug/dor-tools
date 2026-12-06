@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { posix, win32 } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, posix, win32 } from 'node:path';
 import { test } from 'node:test';
-import { parseToolAnnounce } from '@dor-tools/api/osc';
-import { announceTool, reply, resolveInside, startToolServer } from '@dor-tools/scaffold/server';
+import { keyedToolContent, parseToolAnnounce } from '@dor-tools/api/osc';
+import { reply, resolveInside, startToolServer } from '@dor-tools/scaffold/server';
 import { HttpError, toolAnnouncement } from '@dor-tools/scaffold/shared';
+
+/** A run's key. */
+const K = 'Kx7_-Kx7_-Kx7_-Kx7_-Kx';
 
 function get(port, path, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -29,9 +35,9 @@ test('a minimal Tool announces its page, which only its capability URL reaches, 
     },
   });
   try {
-    const output = announceTool({ ...tool, path: tool.prefix }, 'Hello');
+    const output = toolAnnouncement({ ...tool, path: tool.prefix }, K, { title: 'Hello' });
     assert.ok(output.startsWith('\x1b]2;Hello\x07'), JSON.stringify(output));
-    const { port, path } = parseToolAnnounce(/\x1b\]367;(serve;[^\x07]*)\x07/.exec(output)[1]);
+    const { port, path } = parseToolAnnounce(keyedToolContent(/\x1b\]367;(serve;[^\x07]*)\x07/.exec(output)[1], K));
     assert.equal(port, tool.port);
     assert.deepEqual(await get(port, path), { status: 200, body: '<h1>Hello</h1>' });
     assert.equal((await get(port, `${path}other`)).status, 404);
@@ -43,8 +49,8 @@ test('a minimal Tool announces its page, which only its capability URL reaches, 
 test('an announcement drops controls from its title, and has none without one', () => {
   const tool = { port: 1, path: '/x/' };
   // C0 (BEL, ESC), DEL, and C1 (NEL, CSI, ST) could end or open a sequence.
-  assert.ok(toolAnnouncement(tool, 'a\x07\x1b]2;x\x7f\u0085\u009b\u009cb').startsWith('\x1b]2;a]2;xb\x07\x1b]367;serve;'));
-  assert.ok(toolAnnouncement(tool).startsWith('\x1b]367;serve;'));
+  assert.ok(toolAnnouncement(tool, K, { title: 'a\x07\x1b]2;x\x7f\u0085\u009b\u009cb' }).startsWith('\x1b]2;a]2;xb\x07\x1b]367;serve;'));
+  assert.ok(toolAnnouncement(tool, K).startsWith('\x1b]367;serve;'));
 });
 
 test('a path resolves under its root, and on Windows never through a drive or stream colon', () => {
@@ -53,3 +59,37 @@ test('a path resolves under its root, and on Windows never through a drive or st
   assert.equal(resolveInside('C:\\docs', ['D:a.png'], win32), null);
   assert.equal(resolveInside('C:\\docs', ['img', 'a.png:hidden'], win32), null);
 });
+
+const server = new URL('../dist/server.js', import.meta.url).href;
+/** A Tool that announces a port, its output redirected to `out`. */
+const announcing = out => `import { announceTool } from ${JSON.stringify(server)};
+announceTool({ port: 4242, path: '/p/', close: async () => {} }, 'Hello');
+process.stdout.write('stdout ran\\n');
+process.exit(0);`;
+
+test('a Tool tells its host on its terminal, never its standard output', { skip: process.platform === 'win32' || !hasScript() }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tell-host-'));
+  writeFileSync(join(dir, 'tool.mjs'), announcing());
+  const out = join(dir, 'out.txt');
+  // `script` gives the command a terminal of its own and copies what reaches it.
+  const command = `${JSON.stringify(process.execPath)} tool.mjs > out.txt`;
+  const args = process.platform === 'darwin' ? ['-q', '/dev/null', 'sh', '-c', command] : ['-q', '-c', command, '/dev/null'];
+  const terminal = execFileSync('script', args, { cwd: dir, env: { ...process.env, DOR_TOOL_KEY: K }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.ok(terminal.includes(`\x1b]2;Hello\x07\x1b]367;serve;{"port":4242,"path":"/p/","v":1};${K}\x07`), JSON.stringify(terminal));
+  assert.equal(readFileSync(out, 'utf8'), 'stdout ran\n');
+});
+
+test('a Tool outside a host, or with no terminal, writes nothing and runs on', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tell-host-'));
+  writeFileSync(join(dir, 'tool.mjs'), announcing());
+  for (const env of [{ DOR_TOOL_KEY: K }, { DOR_TOOL_KEY: '' }, {}]) {
+    // Detached: a session of its own, with no controlling terminal.
+    const run = spawnSync(process.execPath, ['tool.mjs'], { cwd: dir, env: { PATH: process.env.PATH, ...env }, detached: true, encoding: 'utf8' });
+    assert.deepEqual([run.status, run.stdout, run.stderr], [0, 'stdout ran\n', ''], JSON.stringify(env));
+  }
+});
+
+function hasScript() {
+  const stdio = ['ignore', 'pipe', 'pipe'];
+  return spawnSync('script', ['-q', '/dev/null', 'true'], { stdio }).status === 0 || spawnSync('script', ['-q', '-c', 'true', '/dev/null'], { stdio }).status === 0;
+}

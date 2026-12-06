@@ -2,11 +2,11 @@
 
 Helpers for building a Dor Tool on [`@dor-tools/api`](../api/README.md): the loopback server that serves a Tool's page under a capability URL, the relay that answers the host's save request through that page, and the page's view of the host's theme. MIT-licensed, depending only on `@dor-tools/api` and Node built-ins. It is at 0.x, and its API may change before 1.0.
 
-- `@dor-tools/scaffold/server` (Node): `startToolServer`, `announceTool`, the request body readers, file and path helpers, `saveFileOperations`, and `localRealpath`.
+- `@dor-tools/scaffold/server` (Node): `startToolServer`, `announceTool`, `tellHost`, the request body readers, file and path helpers, `saveFileOperations`, and `localRealpath`.
 - `@dor-tools/scaffold/shared` (Node or a browser): `HttpError`, `responseHeaders`, `pathSegments`, `escapeHtml`, `toolAnnouncement`, and the save relay, `savePages`, with its routes and `pageId`.
 - `@dor-tools/scaffold/page` (a browser): `pageTheme` and `subscribeTheme`.
 
-A complete Tool, which serves one page and prints its announcement for the host:
+A complete Tool, which serves one page and announces it to the host:
 
 ```js
 import { announceTool, reply, startToolServer } from '@dor-tools/scaffold/server';
@@ -20,7 +20,9 @@ const tool = await startToolServer({
     reply(res, 200, '<h1>Hello</h1>', 'text/html; charset=utf-8');
   },
 });
-process.stdout.write(announceTool({ ...tool, path: tool.prefix }, 'Hello'));
+announceTool({ ...tool, path: tool.prefix }, 'Hello');
 ```
+
+`tellHost(key => …)` writes any other message, such as `stateSequence({ dirty }, key)`, to the Tool's terminal under the run's key from `DOR_TOOL_KEY`; outside a host it writes nothing.
 
 Every request needs the capability prefix, a loopback `Host`, and no foreign `Origin`, or it is answered 403 before `route` sees it. The package's rules are in Dormouse's [`docs/specs/dor-tools-scaffold.md`](https://github.com/diffplug/dormouse/blob/main/docs/specs/dor-tools-scaffold.md).
