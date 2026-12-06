@@ -124,8 +124,8 @@ let terminal: WriteStream | null | undefined;
  * tell, and it writes nothing. A terminal stream writes Unicode to a Windows
  * console, whose code page would misread bytes.
  */
-export function tellHost(message: (key: string) => string, env: NodeJS.ProcessEnv = process.env): void {
-  const key = env[TOOL_KEY_ENV];
+export function tellHost(message: (key: string) => string): void {
+  const key = process.env[TOOL_KEY_ENV];
   if (!validToolKey(key)) return;
   if (terminal === undefined) {
     try {

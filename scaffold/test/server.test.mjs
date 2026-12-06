@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { keyedToolContent, parseToolAnnounce } from '@dor-tools/api/osc';
 import { reply, resolveInside, startToolServer } from '@dor-tools/scaffold/server';
 import { HttpError, toolAnnouncement } from '@dor-tools/scaffold/shared';
@@ -61,15 +61,15 @@ test('a path resolves under its root, and on Windows never through a drive or st
 });
 
 const server = new URL('../dist/server.js', import.meta.url).href;
-/** A Tool that announces a port, its output redirected to `out`. */
-const announcing = out => `import { announceTool } from ${JSON.stringify(server)};
+/** A Tool that announces a port, then writes to its standard output. */
+const dir = mkdtempSync(join(tmpdir(), 'tell-host-'));
+writeFileSync(join(dir, 'tool.mjs'), `import { announceTool } from ${JSON.stringify(server)};
 announceTool({ port: 4242, path: '/p/', close: async () => {} }, 'Hello');
 process.stdout.write('stdout ran\\n');
-process.exit(0);`;
+process.exit(0);`);
+after(() => rmSync(dir, { recursive: true, force: true }));
 
 test('a Tool tells its host on its terminal, never its standard output', { skip: process.platform === 'win32' || !hasScript() }, () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tell-host-'));
-  writeFileSync(join(dir, 'tool.mjs'), announcing());
   const out = join(dir, 'out.txt');
   // `script` gives the command a terminal of its own and copies what reaches it.
   const command = `${JSON.stringify(process.execPath)} tool.mjs > out.txt`;
@@ -80,8 +80,6 @@ test('a Tool tells its host on its terminal, never its standard output', { skip:
 });
 
 test('a Tool outside a host, or with no terminal, writes nothing and runs on', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tell-host-'));
-  writeFileSync(join(dir, 'tool.mjs'), announcing());
   for (const env of [{ DOR_TOOL_KEY: K }, { DOR_TOOL_KEY: '' }, {}]) {
     // Detached: a session of its own, with no controlling terminal.
     const run = spawnSync(process.execPath, ['tool.mjs'], { cwd: dir, env: { PATH: process.env.PATH, ...env }, detached: true, encoding: 'utf8' });
