@@ -18,22 +18,19 @@ The two sides talk over five channels. Only the save request is answered:
 | One HTTP request to the Tool's own port | host to Tool | "save now", and the Tool's answer |
 | The terminal's interrupt | host to Tool | "stop now" |
 
-One run, in order. Each solid arrow from the Tool is an OSC 367 sequence it writes to its terminal, ending with the run's key:
+One run, in order:
 
-```mermaid
-sequenceDiagram
-  participant H as Host
-  participant T as Tool
-  H->>T: start the command, with DOR_TOOL_KEY in its environment
-  T->>H: serve, with its port
-  H->>T: GET the page, the first URL carrying rehydrate
-  T->>H: state, dirty
-  H->>T: POST to the save path, save now
-  T-->>H: 200, dirty false
-  H->>T: interrupt, stop now
-  T->>H: dehydrate, with a state
-  Note over T,H: the Tool exits, and its key is dead
-```
+| Message | Example |
+| - | - |
+| Host → Tool: env var | `DOR_TOOL_KEY=cheese` |
+| Tool → Host: OSC 367 | `ESC ] 367 ; serve ; {"v":1,"port":6008,"path":"/?t=Qx7","save":"/save?t=Qx7","dehydrate":true} ; cheese BEL` |
+| Host → Tool: HTTP GET | `GET http://127.0.0.1:6008/?t=Qx7&rehydrate=eyJ2IjoxLCJzdGF0ZSI6eyJ0b3AiOjQwfX0` |
+| Tool → Host: OSC 367 | `ESC ] 367 ; state ; {"v":1,"dirty":true} ; cheese BEL` |
+| Host → Tool: HTTP POST | `POST http://127.0.0.1:6008/save?t=Qx7` with body `{"v":1}` |
+| Tool → Host: HTTP reply | `200 {"v":1,"dirty":false}` |
+| Host → Tool: interrupt | `SIGINT`, or `CTRL_C_EVENT` on Windows |
+| Tool → Host: OSC 367 | `ESC ] 367 ; dehydrate ; {"v":1,"state":{"top":40}} ; cheese BEL` |
+| Tool | exits, and its key is dead |
 
 ## What a host must do
 
@@ -175,18 +172,20 @@ sequenceDiagram
   participant P as Tool's page
   participant T as Tool's process
   participant H as Host
-  T->>H: serve, with a save path
-  P->>T: an edit
-  T->>H: state, dirty true
+  H->>T: env var: DOR_TOOL_KEY, as the run starts
+  T->>H: OSC 367: serve, with a port and a save path
+  H->>P: HTTP GET to the Tool's port: opens the page
+  P->>T: the user's edit, in the Tool's own way
+  T->>H: OSC 367: state, dirty true
   Note over H: marks the pane unsaved
   Note over H: the user closes the pane and picks Save
-  H->>T: POST to the save path
+  H->>T: HTTP POST to the save path: save now
   T->>P: save, in the Tool's own way
   alt saved
-    T-->>H: 200, dirty false
-    Note over H: closes the pane
+    T-->>H: HTTP reply: 200, dirty false
+    Note over H: closes the pane, which ends the run and its key
   else not saved
-    T-->>H: 200, dirty true, and an error
+    T-->>H: HTTP reply: 200, dirty true, and an error
     Note over H: keeps the pane and shows the error
   end
 ```
@@ -239,19 +238,20 @@ sequenceDiagram
   participant T as Tool, first run
   participant H as Host
   participant N as Tool, next run
-  T->>H: serve, with a port and dehydrate true
-  H->>T: GET the page
-  Note over H: the pane goes out of sight
-  H->>T: interrupt
-  T->>H: dehydrate, with a state
-  Note over T: exits
+  H->>T: env var: DOR_TOOL_KEY, as the run starts
+  T->>H: OSC 367: serve, with a port and dehydrate true
+  H->>T: HTTP GET: the page
+  Note over H: the pane goes out of sight, and the Tool has not reported dirty true
+  H->>T: interrupt: stop now
+  T->>H: OSC 367: dehydrate, with a state
+  Note over T: exits, and its key is dead
   Note over H: keeps the state
   Note over H: the pane is shown again
-  H->>N: runs the same command
-  N->>H: serve
-  H->>N: GET the page, rehydrate on this first URL
+  H->>N: env var: a fresh DOR_TOOL_KEY, as it runs the same command
+  N->>H: OSC 367: serve
+  H->>N: HTTP GET: the page, rehydrate on this first URL
   Note over N: restores from the state
-  H->>N: any later load, no rehydrate
+  H->>N: HTTP GET: any later load, no rehydrate
 ```
 
 ### A link, then Back
@@ -264,23 +264,23 @@ sequenceDiagram
   participant H as Host
   participant B as Tool on b.md
   Note over A: announced dehydrate true
-  Note over A: the user clicks a link to b.md#second
-  A->>H: open b.md, place self, fragment second
+  Note over A: the user clicks a link to b.md, heading second
+  A->>H: OSC 367: open b.md, place self, fragment second
   Note over H: checks it can open b.md, and asks first if a.md is unsaved
-  H->>A: interrupt
-  A->>H: dehydrate, with its position
-  Note over A: exits
+  H->>A: interrupt: stop now
+  A->>H: OSC 367: dehydrate, with its position
+  Note over A: exits, and its key is dead
   Note over H: history is a.md with that state, then b.md
-  H->>B: runs the command for b.md in the same pane
-  B->>H: serve
-  H->>B: GET the page, rehydrate carries the fragment
+  H->>B: env var: a fresh DOR_TOOL_KEY, as it runs the command for b.md in the same pane
+  B->>H: OSC 367: serve
+  H->>B: HTTP GET: the page, rehydrate carries the fragment
   Note over H: offers Back, and the user presses it
-  H->>B: interrupt
-  B->>H: dehydrate, with its position
-  Note over B: exits
-  H->>A: runs the command for a.md again
-  A->>H: serve
-  H->>A: GET the page, rehydrate carries the state a.md left
+  H->>B: interrupt: stop now
+  B->>H: OSC 367: dehydrate, with its position
+  Note over B: exits, and its key is dead
+  H->>A: env var: a fresh DOR_TOOL_KEY, as it runs the command for a.md again
+  A->>H: OSC 367: serve
+  H->>A: HTTP GET: the page, rehydrate carries the state a.md left
 ```
 
 ## Not in 0.2
