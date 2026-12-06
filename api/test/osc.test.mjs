@@ -6,7 +6,7 @@ const serve = payload => `serve;${JSON.stringify({ v: 1, ...payload })}`;
 /** A run's key. */
 const K = 'Kx7_-Kx7_-Kx7_-Kx7_-Kx';
 /** What a host's parser receives: the sequence without `ESC ] 367 ;`, its key, and its terminator. */
-const content = sequence => keyedToolContent(/^\x1b\]367;(.*)\x07$/s.exec(sequence)[1], K);
+const content = sequence => keyedToolContent(/^\x1b\]367;(.*)\x1b\\$/s.exec(sequence)[1], K);
 /** A `rehydrate` value as an independent encoder writes it: Node's base64url of the JSON's UTF-8. */
 const b64 = json => Buffer.from(json, 'utf8').toString('base64url');
 
@@ -202,7 +202,7 @@ describe('dehydrate', () => {
   });
 
   test('a dehydrate with no state says the Tool kept nothing; false is a state like any other', () => {
-    assert.equal(dehydrateSequence(undefined, K), `\x1b]367;dehydrate;{"v":1};${K}\x07`);
+    assert.equal(dehydrateSequence(undefined, K), `\x1b]367;dehydrate;{"v":1};${K}\x1b\\`);
     assert.deepEqual(parseToolDehydrate(content(dehydrateSequence(undefined, K))), {});
     assert.deepEqual(parseToolDehydrate(content(dehydrateSequence(false, K))), { state: 'false' });
     assert.deepEqual(readRehydrateParam(b64('{"v":1}')), {});
@@ -293,9 +293,9 @@ describe('serveSequence runtime re-key', () => {
   test('an announcement without a key is unchanged byte for byte', () => {
     assert.equal(
       serveSequence({ port: 6006, path: '/x', dehydrate: true }, K),
-      `\x1b]367;serve;{"port":6006,"path":"/x","dehydrate":true,"v":1};${K}\x07`,
+      `\x1b]367;serve;{"port":6006,"path":"/x","dehydrate":true,"v":1};${K}\x1b\\`,
     );
-    assert.equal(serveSequence({ dehydrate: true }, K), `\x1b]367;serve;{"dehydrate":true,"v":1};${K}\x07`);
+    assert.equal(serveSequence({ dehydrate: true }, K), `\x1b]367;serve;{"dehydrate":true,"v":1};${K}\x1b\\`);
   });
 });
 
@@ -417,9 +417,9 @@ describe('the run\'s key', () => {
   });
 
   test('every encoder ends its message with the key, and refuses one a host never makes', () => {
-    assert.ok(stateSequence({ dirty: true }, K).endsWith(`;${K}\x07`));
+    assert.ok(stateSequence({ dirty: true }, K).endsWith(`;${K}\x1b\\`));
     assert.ok(validToolKey(K));
-    for (const key of [undefined, '', 'short', K + 'x', K.slice(0, -1) + ';', K.slice(0, -1) + '=', K.slice(0, -1) + '\x07']) {
+    for (const key of [undefined, '', 'short', K + 'x', K.slice(0, -1) + ';', K.slice(0, -1) + '=', K.slice(0, -1) + '\x07', K.slice(0, -1) + '\x1b']) {
       assert.ok(!validToolKey(key), JSON.stringify(key));
       assert.throws(() => stateSequence({ dirty: true }, key), RangeError, JSON.stringify(key));
       assert.throws(() => serveSequence({ port: 1 }, key), RangeError);

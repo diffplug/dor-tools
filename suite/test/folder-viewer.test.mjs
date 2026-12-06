@@ -426,7 +426,7 @@ test('writes each open as OSC 367, and answers an error for a path the host woul
   const open = oscOpen(message => written.push(message(RUN_KEY)));
   assert.deepEqual(await open('/x/a.txt', true), { ok: true, status: 'sent' });
   assert.equal(written.length, 1);
-  assert.match(written[0], new RegExp(`^\u001b]367;open;.*;${RUN_KEY}\u0007$`));
+  assert.match(written[0], new RegExp(`^\u001b]367;open;.*;${RUN_KEY}\u001b\\\\$`));
   for (const path of ['/x/line\nbreak.txt', '\\\\server\\share\\a.txt', '/' + 'a'.repeat(2048)]) {
     const result = await open(path, false);
     assert.equal(result.ok, false, path);
@@ -488,7 +488,7 @@ test('keeps the view the page reports, as relative paths only, and serves it bac
 
 test('its dehydrate payload round-trips, dropping expansions until it fits the host bound', () => {
   const state = { expanded: ['src', 'src/lib'], selected: 'README.md', showIgnored: false };
-  const content = sequence => keyedToolContent(/^\u001b]367;(.*)\u0007$/s.exec(sequence)[1], RUN_KEY);
+  const content = sequence => keyedToolContent(/^\u001b]367;(.*)\u001b\\$/s.exec(sequence)[1], RUN_KEY);
   // The parameter the host builds from the state the Tool's sequence kept.
   const param = sequence => new URL(rehydrateUrl('http://127.0.0.1:1/', parseToolDehydrate(content(sequence)))).searchParams.get(REHYDRATE_PARAM);
   assert.deepEqual(readFolderViewState(readRehydrateParam(param(folderDehydrateSequence(state, RUN_KEY))).state), state);
@@ -512,7 +512,7 @@ function viewerProcess(dir) {
   const exited = new Promise(resolve => child.on('exit', resolve));
   const announced = new Promise((resolve, reject) => {
     const check = () => {
-      const serve = /\u001b]367;serve;([^\u0007]*)\u0007/.exec(unkeyed(output));
+      const serve = /\u001b]367;serve;([^\u001b]*)\u001b\\/.exec(unkeyed(output));
       if (serve) { child.stdout.off('data', check); resolve(JSON.parse(serve[1])); }
     };
     child.stdout.on('data', check);
@@ -531,7 +531,7 @@ test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and
   assert.equal((await post(viewer, 'state', view)).status, 200);
   first.child.kill('SIGINT');
   await first.exited;
-  const payload = /\u001b]367;dehydrate;([^\u0007]*)\u0007/.exec(first.output())?.[1];
+  const payload = /\u001b]367;dehydrate;([^\u001b]*)\u001b\\/.exec(first.output())?.[1];
   assert.ok(payload, first.output());
   assert.deepEqual(JSON.parse(payload), { v: 1, state: view });
 
@@ -552,7 +552,7 @@ test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and
       await next.exited;
     }
     // One left collapsed says, as it stops, that it kept nothing.
-    if (expected === null) assert.match(next.output(), /\u001b]367;dehydrate;\{"v":1\}\u0007/);
+    if (expected === null) assert.match(next.output(), /\u001b]367;dehydrate;\{"v":1\}\u001b\\/);
   }
 });
 

@@ -37,7 +37,7 @@ test('a minimal Tool announces its page, which only its capability URL reaches, 
   try {
     const output = toolAnnouncement({ ...tool, path: tool.prefix }, K, { title: 'Hello' });
     assert.ok(output.startsWith('\x1b]2;Hello\x07'), JSON.stringify(output));
-    const { port, path } = parseToolAnnounce(keyedToolContent(/\x1b\]367;(serve;[^\x07]*)\x07/.exec(output)[1], K));
+    const { port, path } = parseToolAnnounce(keyedToolContent(/\x1b\]367;(serve;[^\x1b]*)\x1b\\/.exec(output)[1], K));
     assert.equal(port, tool.port);
     assert.deepEqual(await get(port, path), { status: 200, body: '<h1>Hello</h1>' });
     assert.equal((await get(port, `${path}other`)).status, 404);
@@ -75,7 +75,7 @@ test('a Tool tells its host on its terminal, never its standard output', { skip:
   const command = `${JSON.stringify(process.execPath)} tool.mjs > out.txt`;
   const args = process.platform === 'darwin' ? ['-q', '/dev/null', 'sh', '-c', command] : ['-q', '-c', command, '/dev/null'];
   const terminal = execFileSync('script', args, { cwd: dir, env: { ...process.env, DOR_TOOL_KEY: K }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  assert.ok(terminal.includes(`\x1b]2;Hello\x07\x1b]367;serve;{"port":4242,"path":"/p/","v":1};${K}\x07`), JSON.stringify(terminal));
+  assert.ok(terminal.includes(`\x1b]2;Hello\x07\x1b]367;serve;{"port":4242,"path":"/p/","v":1};${K}\x1b\\`), JSON.stringify(terminal));
   assert.equal(readFileSync(out, 'utf8'), 'stdout ran\n');
 });
 

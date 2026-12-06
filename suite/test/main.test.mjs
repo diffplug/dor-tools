@@ -26,7 +26,7 @@ async function announce(args) {
     setTimeout(() => reject(new Error(`no announcement: ${JSON.stringify(output)}`)), 5_000).unref();
     child.stdout.on('data', chunk => {
       output += chunk;
-      const match = /\x1b\]367;(serve;[^\x07]*)\x07/.exec(unkeyed(output));
+      const match = /\x1b\]367;(serve;[^\x1b]*)\x1b\\/.exec(unkeyed(output));
       if (match) resolve(parseToolAnnounce(match[1]));
     });
   }).catch(error => { child.kill(); throw error; });

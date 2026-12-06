@@ -5,4 +5,4 @@ export const RUN_KEY = 'Kx7_-Kx7_-Kx7_-Kx7_-Kx';
 export const TERMINAL_TO_STDOUT = ['--import', new URL('./terminal-to-stdout.mjs', import.meta.url).href];
 export const HOST_ENV = { ...process.env, DOR_TOOL_KEY: RUN_KEY };
 /** `output` with the key gone from every message that carries it, as a host reads them. */
-export const unkeyed = output => output.replaceAll(`;${RUN_KEY}\x07`, '\x07');
+export const unkeyed = output => output.replaceAll(`;${RUN_KEY}\x1b\\`, '\x1b\\');

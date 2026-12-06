@@ -396,5 +396,5 @@ function sequence(verb: string, payload: object, key: string): string {
   // serialized payload before parsing, so never emit a sequence it will ignore.
   const raw = JSON.stringify(payload).replace(/[\u007f-\u009f]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
   if (!withinBytes(raw, TOOL_PAYLOAD_LIMIT)) throw new RangeError('Tool payload exceeds its serialized size limit');
-  return `\x1b]367;${verb};${raw};${key}\x07`;
+  return `\x1b]367;${verb};${raw};${key}\x1b\\`;
 }

@@ -78,7 +78,7 @@ test('editor saves require same-origin POST and a matching revision, and serve o
 
 test('an editable viewer announces save; a view-only file and the folder viewer refuse it', async () => {
   const text = await start('notes.txt', 'text\n');
-  assert.equal(parseToolAnnounce(unkeyed(toolAnnouncement(text, RUN_KEY, { title: viewerTitle(text.target) })).split('\x1b]367;')[1].slice(0, -1)).save, text.path.replace(/view$/, 'host-save'));
+  assert.equal(parseToolAnnounce(unkeyed(toolAnnouncement(text, RUN_KEY, { title: viewerTitle(text.target) })).split('\x1b]367;')[1].slice(0, -2)).save, text.path.replace(/view$/, 'host-save'));
   const html = await start('page.html', '<h1>hi</h1>');
   assert.equal(html.save, undefined);
   assert.equal((await post(html, html.path.replace(/file\/.*$/, 'host-save'), { v: 1 }, '')).status, 403);
@@ -445,11 +445,11 @@ async function runViewer(file) {
   const run = { child, output: '', exited: once(child, 'exit') };
   let raw = '';
   child.stdout.on('data', chunk => { raw += chunk; run.output = unkeyed(raw); });
-  while (!/\u001b]367;serve;[^\u0007]*\u0007/.test(run.output) && child.exitCode === null) await new Promise(resolve => setTimeout(resolve, 20));
-  run.serve = parseToolAnnounce(/\u001b]367;(serve;[^\u0007]*)\u0007/.exec(run.output)?.[1]);
+  while (!/\u001b]367;serve;[^\u001b]*\u001b\\/.test(run.output) && child.exitCode === null) await new Promise(resolve => setTimeout(resolve, 20));
+  run.serve = parseToolAnnounce(/\u001b]367;(serve;[^\u001b]*)\u001b\\/.exec(run.output)?.[1]);
   return run;
 }
-const payloadOf = output => /\u001b]367;dehydrate;([^\u0007]*)\u0007/.exec(output)?.[1];
+const payloadOf = output => /\u001b]367;dehydrate;([^\u001b]*)\u001b\\/.exec(output)?.[1];
 
 test('a real file viewer declares itself safe to stop, and writes a payload holding nothing on the way out', { timeout: 10_000, skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
   const file = join(root, 'notes.txt');

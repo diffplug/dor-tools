@@ -8,29 +8,21 @@ A **run** is one execution of the command, from its start to its exit. Everythin
 
 What this document says a host or a Tool does is a rule for all of them; what it says Dormouse does is that one host's choice. Every length is counted in UTF-8 bytes.
 
-The two sides talk over five channels. Only the save request is answered:
-
-| Channel | Direction | Carries |
-| - | - | - |
-| The Tool's environment, as it starts | host to Tool | the run's key |
-| Escape sequences the Tool writes to its terminal, each ending with that key | Tool to host | everything the Tool tells the host |
-| The URL of the page's first request | host to Tool | a state to restore |
-| One HTTP request to the Tool's own port | host to Tool | "save now", and the Tool's answer |
-| The terminal's interrupt | host to Tool | "stop now" |
-
 One run, in order:
 
 | Message | Example |
 | - | - |
 | Host → Tool: env var | `DOR_TOOL_KEY=cheese` |
-| Tool → Host: OSC 367 | `ESC ] 367 ; serve ; {"v":1,"port":6008,"path":"/?t=Qx7","save":"/save?t=Qx7","dehydrate":true} ; cheese BEL` |
+| Tool → Host: OSC 367 | `ESC ] 367 ; serve ; {"v":1,"port":6008,"path":"/?t=Qx7","save":"/save?t=Qx7","dehydrate":true} ; cheese ESC \` |
 | Host → Tool: HTTP GET | `GET http://127.0.0.1:6008/?t=Qx7&rehydrate=eyJ2IjoxLCJzdGF0ZSI6eyJ0b3AiOjQwfX0` |
-| Tool → Host: OSC 367 | `ESC ] 367 ; state ; {"v":1,"dirty":true} ; cheese BEL` |
+| Tool → Host: OSC 367 | `ESC ] 367 ; state ; {"v":1,"dirty":true} ; cheese ESC \` |
 | Host → Tool: HTTP POST | `POST http://127.0.0.1:6008/save?t=Qx7` with body `{"v":1}` |
 | Tool → Host: HTTP reply | `200 {"v":1,"dirty":false}` |
 | Host → Tool: interrupt | `SIGINT`, or `CTRL_C_EVENT` on Windows |
-| Tool → Host: OSC 367 | `ESC ] 367 ; dehydrate ; {"v":1,"state":{"top":40}} ; cheese BEL` |
+| Tool → Host: OSC 367 | `ESC ] 367 ; dehydrate ; {"v":1,"state":{"top":40}} ; cheese ESC \` |
 | Tool | exits, and its key is dead |
+
+The `t=Qx7` in `path` and `save` is a random token the Tool makes fresh each run, so that no other page open in the user's browser can guess the Tool's URLs ([Guard the port](#the-page), [Saving](#saving)).
 
 ## What a host must do
 
@@ -68,13 +60,13 @@ A host may leave out only what a Tool cannot notice:
 A Tool writes a message to its terminal as one escape sequence. The spaces here are for reading; none is written:
 
 ```
-ESC ] 367 ; <verb> ; <json> ; <key> BEL
+ESC ] 367 ; <verb> ; <json> ; <key> ESC \
 ```
 
 - `<verb>` is `serve`, `state`, `open`, or `dehydrate`.
 - `<json>` is one JSON object of at most 4,096 bytes, with `"v": 1`. A host ignores a message without it, one whose `v` it does not speak, and any field it does not know.
 - `<key>` is the run's [key](#the-runs-key). It holds no `;`, so a host takes it from after the last `;`, and the JSON may hold `;` in its strings.
-- The sequence ends at `BEL` or at `ESC \`; a host accepts both. A Tool writes no raw control character inside it: JSON already escapes U+0000 to U+001F, and a Tool escapes U+007F to U+009F as `\u00XX` too, since one of those can end the sequence early.
+- The sequence ends at `ESC \`, the standard string terminator, which no terminal sounds. A host also accepts `BEL`. A Tool writes no raw control character inside it: JSON already escapes U+0000 to U+001F, and a Tool escapes U+007F to U+009F as `\u00XX` too, since one of those can end the sequence early.
 - **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.2, counts its text and not the JSON.
 - A host ignores a malformed message whole. `serve` is the exception: a host ignores each invalid field of one and keeps the rest.
 - No other terminal uses the number. The published sequence lists of xterm, iTerm2, WezTerm, ConEmu, mintty and DomTerm, and the terminfo.dev table, were read in 2026-12; none assigns `OSC 367`, and the nearest is mintty's `OSC 440`. A terminal that is not a host ignores it, as terminals do every `OSC` they do not know.
@@ -86,7 +78,7 @@ ESC ] 367 ; <verb> ; <json> ; <key> BEL
 A shell script does it in one line:
 
 ```sh
-printf '\033]367;state;{"v":1,"dirty":true};%s\007' "$DOR_TOOL_KEY" > /dev/tty
+printf '\033]367;state;{"v":1,"dirty":true};%s\033\\' "$DOR_TOOL_KEY" > /dev/tty
 ```
 
 ### What a host does with them
@@ -190,7 +182,7 @@ sequenceDiagram
   end
 ```
 
-**Put an unguessable token in the `save` path, made fresh each run.** It is all that keeps another page from asking. A browser always sends `Origin` on a cross-site POST, so a Tool also refuses a save request that carries one.
+**Put an unguessable token in the `save` path, made fresh each run, and refuse a save request that carries an `Origin`.** A browser always sends `Origin` on a cross-site POST, so the refusal stops another web page; the token stops anything else that was never told the path.
 
 ## Stopping and restoring
 
