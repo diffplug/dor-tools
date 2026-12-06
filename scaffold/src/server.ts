@@ -113,6 +113,11 @@ export async function startToolServer({ csp, post = false, hostSave = false, chu
   };
 }
 
+/** The run's key, read once and taken out of the environment, so no program
+ *  the Tool starts inherits it (PROTOCOL.md -> The run's key). */
+const runKey = process.env[TOOL_KEY_ENV];
+delete process.env[TOOL_KEY_ENV];
+
 /** The controlling terminal, opened on first use; null where there is none. */
 let terminal: WriteStream | null | undefined;
 
@@ -125,7 +130,7 @@ let terminal: WriteStream | null | undefined;
  * console, whose code page would misread bytes.
  */
 export function tellHost(message: (key: string) => string): void {
-  const key = process.env[TOOL_KEY_ENV];
+  const key = runKey;
   if (!validToolKey(key)) return;
   if (terminal === undefined) {
     try {

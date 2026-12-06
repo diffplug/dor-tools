@@ -61,29 +61,32 @@ test('a path resolves under its root, and on Windows never through a drive or st
 });
 
 const server = new URL('../dist/server.js', import.meta.url).href;
-/** A Tool that announces a port, then writes to its standard output. */
+/** A Tool that announces a port, then writes to its standard output what a
+ *  program it starts finds in `DOR_TOOL_KEY`. */
 const dir = mkdtempSync(join(tmpdir(), 'tell-host-'));
-writeFileSync(join(dir, 'tool.mjs'), `import { announceTool } from ${JSON.stringify(server)};
+writeFileSync(join(dir, 'tool.mjs'), `import { execFileSync } from 'node:child_process';
+import { announceTool } from ${JSON.stringify(server)};
 announceTool({ port: 4242, path: '/p/', close: async () => {} }, 'Hello');
-process.stdout.write('stdout ran\\n');
+const child = execFileSync(process.execPath, ['-p', 'process.env.DOR_TOOL_KEY ?? "no key"'], { encoding: 'utf8' });
+process.stdout.write('stdout ran; child has ' + child);
 process.exit(0);`);
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-test('a Tool tells its host on its terminal, never its standard output', { skip: process.platform === 'win32' || !hasScript() }, () => {
+test('a Tool tells its host on its terminal, never its standard output, and keeps the key from its children', { skip: process.platform === 'win32' || !hasScript() }, () => {
   const out = join(dir, 'out.txt');
   // `script` gives the command a terminal of its own and copies what reaches it.
   const command = `${JSON.stringify(process.execPath)} tool.mjs > out.txt`;
   const args = process.platform === 'darwin' ? ['-q', '/dev/null', 'sh', '-c', command] : ['-q', '-c', command, '/dev/null'];
   const terminal = execFileSync('script', args, { cwd: dir, env: { ...process.env, DOR_TOOL_KEY: K }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   assert.ok(terminal.includes(`\x1b]2;Hello\x07\x1b]367;serve;{"port":4242,"path":"/p/","v":1};${K}\x1b\\`), JSON.stringify(terminal));
-  assert.equal(readFileSync(out, 'utf8'), 'stdout ran\n');
+  assert.equal(readFileSync(out, 'utf8'), 'stdout ran; child has no key\n');
 });
 
 test('a Tool outside a host, or with no terminal, writes nothing and runs on', () => {
   for (const env of [{ DOR_TOOL_KEY: K }, { DOR_TOOL_KEY: '' }, {}]) {
     // Detached: a session of its own, with no controlling terminal.
     const run = spawnSync(process.execPath, ['tool.mjs'], { cwd: dir, env: { PATH: process.env.PATH, ...env }, detached: true, encoding: 'utf8' });
-    assert.deepEqual([run.status, run.stdout, run.stderr], [0, 'stdout ran\n', ''], JSON.stringify(env));
+    assert.deepEqual([run.status, run.stdout, run.stderr], [0, 'stdout ran; child has no key\n', ''], JSON.stringify(env));
   }
 });
 

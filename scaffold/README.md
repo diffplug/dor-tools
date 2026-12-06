@@ -23,6 +23,6 @@ const tool = await startToolServer({
 announceTool({ ...tool, path: tool.prefix }, 'Hello');
 ```
 
-`tellHost(key => …)` writes any other message, such as `stateSequence({ dirty }, key)`, to the Tool's terminal under the run's key from `DOR_TOOL_KEY`; outside a host it writes nothing.
+`tellHost(key => …)` writes any other message, such as `stateSequence({ dirty }, key)`, to the Tool's terminal under the run's key from `DOR_TOOL_KEY`; outside a host it writes nothing. Importing the module takes `DOR_TOOL_KEY` out of `process.env`, so a program the Tool starts never inherits the key.
 
 Every request needs the capability prefix, a loopback `Host`, and no foreign `Origin`, or it is answered 403 before `route` sees it. The package's rules are in Dormouse's [`docs/specs/dor-tools-scaffold.md`](https://github.com/diffplug/dormouse/blob/main/docs/specs/dor-tools-scaffold.md).

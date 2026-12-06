@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - The protocol is 0.2: every OSC 367 message ends with the run's key, which the host gives the Tool as `DOR_TOOL_KEY`, and a host acts only on a message carrying the live run's key. A Tool writes its messages to its terminal (`/dev/tty`, `CONOUT$` on Windows), never its standard output. A 0.1 Tool, writing without a key, is no longer heard.
 - `@dor-tools/api`: every encoder takes the key as its last argument, and throws on a malformed one. Add `TOOL_KEY_ENV`, `validToolKey`, and `keyedToolContent`, which a host reads each message through.
-- `@dor-tools/scaffold`: add `tellHost`, which writes a message under the run's key to the terminal, or nothing outside a host. `announceTool` writes the announcement itself and returns nothing; its `dehydrate` callback takes the key. `toolAnnouncement(tool, key, { title, dehydrate })` takes the key, and the title moves into its options.
+- `@dor-tools/scaffold`: add `tellHost`, which writes a message under the run's key to the terminal, or nothing outside a host. Importing `@dor-tools/scaffold/server` takes `DOR_TOOL_KEY` out of the Tool's environment, so no program the Tool starts inherits the key. `announceTool` writes the announcement itself and returns nothing; its `dehydrate` callback takes the key. `toolAnnouncement(tool, key, { title, dehydrate })` takes the key, and the title moves into its options.
 - `@dor-tools/suite`: the viewers write to the terminal through `tellHost`, and print nothing on standard output.
 
 ### Fixed
