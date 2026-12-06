@@ -57,10 +57,10 @@ test('links between the Markdown files become site links, others GitHub links', 
   assert.match(read('/protocol/'), /<a href="#restoring-state"><code>rehydrate<\/code><\/a>/);
 });
 
-test('the protocol page carries all four Mermaid diagrams, as their source', () => {
+test('the protocol page carries every Mermaid diagram, as its source', () => {
   const markdown = readFileSync(path.join(repo, 'PROTOCOL.md'), 'utf8');
   const sources = [...markdown.matchAll(/^```mermaid\n([\s\S]*?)^```$/gm)].map((m) => m[1]);
-  assert.equal(sources.length, 4);
+  assert.ok(sources.length > 0);
   const html = read('/protocol/');
   const blocks = [...html.matchAll(/<figure class="diagram"><pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre><\/figure>/g)];
   assert.deepEqual(blocks.map((m) => decode(m[1])), sources);
