@@ -130,8 +130,7 @@ let terminal: WriteStream | null | undefined;
  * console, whose code page would misread bytes.
  */
 export function tellHost(message: (key: string) => string): void {
-  const key = runKey;
-  if (!validToolKey(key)) return;
+  if (!validToolKey(runKey)) return;
   if (terminal === undefined) {
     try {
       terminal = new WriteStream(openSync(process.platform === 'win32' ? 'CONOUT$' : '/dev/tty', 'w'));
@@ -140,7 +139,7 @@ export function tellHost(message: (key: string) => string): void {
       terminal.on('error', () => { terminal = null; });
     } catch { terminal = null; }
   }
-  terminal?.write(message(key));
+  terminal?.write(message(runKey));
 }
 
 /** Stops `tool` on SIGINT or SIGTERM, and tells the host the Tool serves it:
