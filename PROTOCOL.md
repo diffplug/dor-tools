@@ -73,7 +73,7 @@ ESC ] 367 ; <verb> ; <json> ; <key> ESC \
 
 ### Writing to the terminal
 
-**A Tool writes its messages to its controlling terminal, never to its standard output or error.** On Linux and macOS that is `/dev/tty`; on Windows it is the console, `CONOUT$`. A command whose output is piped into a file or another program (`tool | tee log`) still reaches the host, and the key never lands in the file. A Tool that cannot open its terminal has no host to tell, and writes nothing.
+**A Tool writes its messages to its controlling terminal, never to its standard output or error.** On Linux and macOS that is `/dev/tty`; on Windows it is the console device `\\.\CONOUT$`, opened for reading and writing (a bare `CONOUT$` is an ordinary file to some runtimes, Node's among them). A command whose output is piped into a file or another program (`tool | tee log`) still reaches the host, and the key never lands in the file. A Tool that cannot open its terminal has no host to tell, and writes nothing.
 
 A shell script does it in one line:
 
