@@ -90,6 +90,26 @@ test('a Tool outside a host, or with no terminal, writes nothing and runs on', (
   }
 });
 
+test('on Windows a Tool opens the console device read/write, and closes it when no terminal stream takes it', () => {
+  // Node opens a bare `CONOUT$` as a file in the cwd, and its console writer
+  // fails on a write-only handle; the real console check runs on Windows.
+  writeFileSync(join(dir, 'windows.mjs'), `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { tellHost } from ${JSON.stringify(server)};
+Object.defineProperty(process, 'platform', { value: 'win32' });
+const calls = [];
+const { openSync, closeSync } = fs;
+// A regular file, which the terminal stream refuses as it refuses a console it cannot read.
+fs.openSync = (...args) => { const fd = openSync('windows.mjs', 'r'); calls.push(['open', ...args, fd]); return fd; };
+fs.closeSync = fd => { calls.push(['close', fd]); closeSync(fd); };
+syncBuiltinESMExports();
+tellHost(() => 'x');
+process.stdout.write(JSON.stringify(calls));`);
+  const [open, close] = JSON.parse(execFileSync(process.execPath, ['windows.mjs'], { cwd: dir, env: { PATH: process.env.PATH, DOR_TOOL_KEY: K }, encoding: 'utf8' }));
+  assert.deepEqual(open.slice(0, 3), ['open', '\\\\.\\CONOUT$', 'r+']);
+  assert.deepEqual(close, ['close', open[3]]);
+});
+
 function hasScript() {
   const stdio = ['ignore', 'pipe', 'pipe'];
   return spawnSync('script', ['-q', '/dev/null', 'true'], { stdio }).status === 0 || spawnSync('script', ['-q', '-c', 'true', '/dev/null'], { stdio }).status === 0;

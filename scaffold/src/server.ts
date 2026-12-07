@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { constants, openSync } from 'node:fs';
+import { closeSync, constants, openSync } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import * as nodePath from 'node:path';
@@ -123,7 +123,7 @@ let terminal: WriteStream | null | undefined;
 
 /**
  * Writes `message`, given the run's key from `DOR_TOOL_KEY`, to the Tool's
- * controlling terminal (`/dev/tty`, or `CONOUT$` on Windows), never its
+ * controlling terminal (`/dev/tty`, or `\\.\CONOUT$` on Windows), never its
  * standard output, so a pipe or a log never holds the key (PROTOCOL.md ->
  * Writing to the terminal). Without a key or a terminal there is no host to
  * tell, and it writes nothing. A terminal stream writes Unicode to a Windows
@@ -132,12 +132,19 @@ let terminal: WriteStream | null | undefined;
 export function tellHost(message: (key: string) => string): void {
   if (!validToolKey(runKey)) return;
   if (terminal === undefined) {
+    let fd: number | undefined;
     try {
-      terminal = new WriteStream(openSync(process.platform === 'win32' ? 'CONOUT$' : '/dev/tty', 'w'));
+      // Node opens a bare `CONOUT$` as an ordinary file, and its console writer
+      // needs read access, so Windows takes the device path, read/write.
+      fd = openSync(process.platform === 'win32' ? String.raw`\\.\CONOUT$` : '/dev/tty', 'r+');
+      terminal = new WriteStream(fd);
       // Never what keeps the Tool alive; a pending write still does.
       terminal.unref();
       terminal.on('error', () => { terminal = null; });
-    } catch { terminal = null; }
+    } catch {
+      if (fd !== undefined) closeSync(fd);
+      terminal = null;
+    }
   }
   terminal?.write(message(runKey));
 }
