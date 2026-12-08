@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `@dor-tools/api`: every encoder takes the key as its last argument, and throws on a malformed one. Add `TOOL_KEY_ENV`, `validToolKey`, and `keyedToolContent`, which a host reads each message through.
 - `@dor-tools/scaffold`: add `tellHost`, which writes a message under the run's key to the terminal, or nothing outside a host. Importing `@dor-tools/scaffold/server` takes `DOR_TOOL_KEY` out of the Tool's environment, so no program the Tool starts inherits the key. `announceTool` writes the announcement itself and returns nothing; its `dehydrate` callback takes the key. `toolAnnouncement(tool, key, { title, dehydrate })` takes the key, and the title moves into its options.
 - `@dor-tools/suite`: the viewers write to the terminal through `tellHost`, and print nothing on standard output.
+- The editors' "Discard unsaved changes?" prompt numbers its choices, `1` Keep edits (was Cancel) and `2` Discard and reload, and a digit (or Enter on the focused choice) sinks it while held and chooses on release; Escape while held drops the press. Enter and Escape still keep the edits.
+- The Markdown editor's link and image menu numbers its two choices and takes their digits, on release; Escape or Tab closes it and gives focus back to the editor.
+- The Markdown editor's Images panel closes on Escape, from the panel or its toggle, and gives focus back to the toggle. Escape in a rename field still reverts an unfinished rename first.
+- Hover highlights apply only on a device with a fine pointer that hovers, so a tap on a phone no longer leaves a button or folder row highlighted; on touch, a table's row and column tools always show.
+- The Tools' own buttons shrink slightly while pressed, unless the system asks for reduced motion, and under reduced motion the Markdown editor's image settings dialog fades in without its rise and zoom.
 
 ### Fixed
 

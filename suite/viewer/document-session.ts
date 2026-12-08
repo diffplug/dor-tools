@@ -1,4 +1,6 @@
 import { pageId, SAVE_POLL_ROUTE } from '@dor-tools/scaffold/shared';
+import { chooseByNumber } from './numbered-choices';
+import './confirm.css';
 
 /** What the page shows: whether a document is loaded, has unsaved edits, or is saving. */
 export interface DocumentState { loaded: boolean; dirty: boolean; saving: boolean }
@@ -73,10 +75,12 @@ export const stateLabel = ({ loaded, dirty, saving }: DocumentState) =>
   !loaded ? 'Loading…' : saving ? 'Saving…' : dirty ? 'Unsaved' : 'Saved';
 
 /** Asks through the page's `#confirm` dialog, before a reload, whether to
- * discard edits: true when its form closes it with the value `discard`. */
+ * discard edits: true when its form closes it with the value `discard`.
+ * Enter and Escape keep the edits, and a digit chooses on its release. */
 function confirmDiscard(): Promise<boolean> {
   const dialog = document.getElementById('confirm') as HTMLDialogElement;
   dialog.returnValue = 'cancel';
+  dialog.onkeydown = event => chooseByNumber(event, dialog);
   const answer = new Promise<boolean>(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'discard'), { once: true }));
   dialog.showModal();
   return answer;

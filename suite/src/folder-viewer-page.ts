@@ -20,14 +20,14 @@ body{margin:0;display:flex;flex-direction:column;background:var(--vscode-sideBar
 header{display:flex;align-items:center;gap:2px;min-height:32px;padding:3px 8px;box-shadow:inset 0 -1px color-mix(in srgb,currentColor 10%,transparent)}
 #root{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 button{font:inherit;margin:0;border:0;border-radius:3px;padding:4px 6px;background:transparent;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
-button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+@media (prefers-reduced-motion:no-preference){button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.97)}}
 button:focus-visible{outline:1px solid var(--vscode-focusBorder,Highlight);outline-offset:-1px}
 button[aria-pressed=false]{opacity:.5}
 svg{width:16px;height:16px;flex:none;fill:currentColor}
 ul{margin:0;padding:0;list-style:none}
 #tree{flex:1;overflow:auto;padding:2px 0;outline:none}
 .row{display:flex;align-items:center;gap:4px;height:22px;padding-right:8px;white-space:nowrap;cursor:default;user-select:none}
-.row:hover{background:var(--vscode-list-hoverBackground,color-mix(in srgb,currentColor 7%,transparent))}
+@media (hover:hover) and (pointer:fine){button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}.row:hover{background:var(--vscode-list-hoverBackground,color-mix(in srgb,currentColor 7%,transparent))}}
 .chev{flex:none;width:12px;text-align:center;display:flex}
 .chev svg{width:12px;height:12px}
 .icon{display:flex;width:16px;height:16px;opacity:.8}

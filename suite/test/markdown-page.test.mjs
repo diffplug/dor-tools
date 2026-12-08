@@ -365,6 +365,55 @@ test('a followed link waits for the page\'s state and position to land, so the h
   } });
 });
 
+const press = (w, key) => w.document.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+test('a link\'s menu numbers its choices: a digit chooses at once, and Escape or Tab closes it, handing focus back', { timeout: 30_000 }, async () => {
+  await open('See [the design notes](design.md).\n', { act: async (w, posts) => {
+    const prose = w.document.querySelector('.prose');
+    const menu = () => w.document.querySelector('.md-link-menu');
+    const openMenu = async () => {
+      // What a right-click does natively: jsdom focuses no contenteditable on its own.
+      prose.tabIndex = -1;
+      prose.focus();
+      w.document.querySelector('.prose a[href]').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+      await settle();
+      assert.deepEqual([...menu().querySelectorAll('button')].map(button => button.textContent), ['1 Open in another surface', '2 Edit link']);
+    };
+    for (const key of ['Escape', 'Tab']) {
+      await openMenu();
+      press(w, key);
+      await settle();
+      assert.ok(menu() === null, `${key} closes the menu`);
+      assert.ok(w.document.activeElement === prose, `${key} hands focus back to the editor`);
+    }
+    await openMenu();
+    press(w, '1');
+    await until(() => posts.some(post => post.url === 'open'), 'the digit did not open the link');
+    assert.deepEqual(posts.filter(post => post.url === 'open').map(post => post.body), [{ href: 'design.md', place: 'new' }]);
+    assert.ok(menu() === null, 'the digit closes the menu');
+  } });
+});
+
+test('the Images panel closes on Escape from its toggle or from a rename field with nothing to revert, focusing the toggle', { timeout: 30_000 }, async () => {
+  await open('![a](a.png)\n', { act: async w => {
+    const toggle = [...w.document.querySelectorAll('.controls button')].find(button => button.textContent.startsWith('Images'));
+    const panel = () => w.document.querySelector('.images-panel');
+    toggle.click();
+    await settle();
+    toggle.focus();
+    press(w, 'Escape');
+    await settle();
+    assert.ok(panel() === null, 'Escape on the toggle');
+    toggle.click();
+    await settle();
+    panel().querySelector('input').focus();
+    press(w, 'Escape');
+    await settle();
+    assert.ok(panel() === null, 'Escape in the rename field');
+    assert.ok(w.document.activeElement === toggle, 'focus returns to the toggle');
+  } });
+});
+
 /** The rich editor's scroller, whose `scrollTop` is its reading position. */
 const richScroller = w => w.document.querySelector('.mdxeditor-root-contenteditable');
 /** Places each heading `top` pixels below the scroller's own top. */

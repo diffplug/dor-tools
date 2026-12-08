@@ -43,17 +43,20 @@ body .mdxeditor-toolbar svg{width:18px;height:18px}
 body .mdxeditor-toolbar button{padding:2px}
 .controls{display:flex;align-items:center;gap:4px;margin-left:auto;padding-left:8px;white-space:nowrap;flex:none}
 .controls .state{opacity:.65;font-size:11px;margin-right:4px}
-.controls button,.mermaid-bar button,dialog button{font:inherit;font-size:12px;color:inherit;border:0;background:transparent;padding:3px 7px;border-radius:3px;cursor:pointer;white-space:nowrap}
-.controls button:hover:not([aria-disabled=true]),.mermaid-bar button:hover,dialog button:hover{background:var(--baseBgHover)}
+.controls button,.mermaid-bar button{font:inherit;font-size:12px;color:inherit;border:0;background:transparent;padding:3px 7px;border-radius:3px;cursor:pointer;white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){:is(.controls,.mermaid-bar) button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}:is(.controls,.mermaid-bar) button:active:not([aria-disabled=true]){transform:scale(.97)}}
 .controls button:focus-visible,.mermaid-bar button:focus-visible{outline:1px solid var(--vscode-focusBorder,Highlight);outline-offset:-1px}
 .controls button[aria-disabled=true]{opacity:.4;cursor:default}
 .controls button[aria-pressed=true]{box-shadow:inset 0 -1px currentColor}
 .controls .save:not([aria-disabled=true]){background:var(--vscode-button-background,Highlight);color:var(--vscode-button-foreground,HighlightText)}
-.controls .save:hover:not([aria-disabled=true]){background:color-mix(in srgb,currentColor 10%,var(--vscode-button-background,Highlight))}
+@media (hover:hover) and (pointer:fine){.controls button:hover:not([aria-disabled=true]),.mermaid-bar button:hover{background:var(--baseBgHover)}.controls .save:hover:not([aria-disabled=true]){background:color-mix(in srgb,currentColor 10%,var(--vscode-button-background,Highlight))}}
 .error{padding:6px 12px;color:var(--vscode-errorForeground,CanvasText);background:var(--vscode-sideBar-background,Canvas);white-space:pre-wrap;flex:none}
 .md-link-menu{position:fixed;z-index:1000;width:210px;padding:4px;background:var(--vscode-menu-background,Canvas);color:var(--vscode-menu-foreground,CanvasText);border:1px solid var(--baseBorder);border-radius:4px;box-shadow:0 3px 12px var(--vscode-widget-shadow,transparent)}
 .md-link-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:12px;padding:5px 7px;border:0;border-radius:2px;background:transparent;color:inherit;cursor:pointer}
-.md-link-menu button:hover,.md-link-menu button:focus-visible{background:var(--baseBgHover);outline:1px solid var(--accentBorder)}
+.md-link-menu button:focus-visible{background:var(--baseBgHover);outline:1px solid var(--accentBorder)}
+@media (hover:hover) and (pointer:fine){.md-link-menu button:hover{background:var(--baseBgHover);outline:1px solid var(--accentBorder)}}
+@media (prefers-reduced-motion:no-preference){.md-link-menu button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}.md-link-menu button:is(:active,[data-key-pressed]){transform:scale(.97)}}
+.md-link-menu kbd{font:inherit;color:var(--vscode-descriptionForeground,color-mix(in srgb,currentColor 65%,transparent))}
 
 /* Prose: the terminal's font size, tight leading and margins. */
 .prose{font-size:var(--vscode-editor-font-size,13px);line-height:1.4;padding:8px 14px 24px;max-width:none}
@@ -84,13 +87,13 @@ body .mdxeditor-toolbar button{padding:2px}
 .md-image-handle[data-corner=ne]{right:0;top:0;cursor:nesw-resize}
 .md-image-handle[data-corner=sw]{left:0;bottom:0;cursor:nesw-resize}
 .md-image-handle[data-corner=se]{right:0;bottom:0;cursor:nwse-resize}
-/* MDXEditor's table editor: content-sized, its row/column tools slim and shown on hover. */
+/* MDXEditor's table editor: content-sized, its row/column tools slim and shown on hover (always, on touch). */
 .prose [class*=tableEditor]{width:auto;min-width:min(100%,320px);table-layout:auto;height:auto}
 .prose [class*=tableEditor]>tbody>tr>:not([class*=toolCell]){padding:1px 8px}
 .prose [class*=tableEditor] :is(thead th,tfoot th,tfoot td,[class*=toolCell],[class*=tableToolsColumn]){padding:0;border:0;background:none;height:auto;min-width:16px}
 .prose [class*=tableEditor] button{padding:0;line-height:0}
 .prose [class*=tableEditor] button svg{width:14px;height:14px}
-.prose [class*=tableEditor]:not(:hover):not(:focus-within) button{visibility:hidden}
+@media (hover:hover) and (pointer:fine){.prose [class*=tableEditor]:not(:hover):not(:focus-within) button{visibility:hidden}}
 .prose .md-comment{font-family:var(--font-mono);font-size:.85em;opacity:.55}
 /* Code blocks and frontmatter edit in the terminal font. */
 .prose .cm-editor{font-family:var(--font-mono);font-size:var(--vscode-editor-font-size,13px)}
@@ -140,7 +143,7 @@ body .mdxeditor-source-editor .cm-scroller{line-height:1.35}
 .images-panel .image-folder{grid-column:2;opacity:.6;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .images-panel .image-error{grid-column:2;color:var(--vscode-errorForeground,CanvasText);font-size:11px}
 .images-panel .image-edit{grid-column:3;grid-row:1;font:inherit;font-size:12px;color:inherit;border:0;background:transparent;padding:2px 7px;border-radius:3px;cursor:pointer}
-.images-panel .image-edit:hover{background:var(--baseBgHover)}
+@media (hover:hover) and (pointer:fine){.images-panel .image-edit:hover{background:var(--baseBgHover)}}
 .images-panel p{margin:4px 2px}
 .images-panel .hint{opacity:.6;font-size:11px}
 
@@ -148,9 +151,10 @@ body .mdxeditor-source-editor .cm-scroller{line-height:1.35}
 .md-image-toolbar{position:absolute;top:0;right:0;z-index:1;display:flex;align-items:center;gap:var(--spacing-1);padding:var(--spacing-1);background:var(--baseBase);border-bottom-left-radius:var(--radius-base)}
 .md-image-toolbar>div{position:static;padding:0;background:none}
 .md-image-edit{all:unset;box-sizing:border-box;color:var(--baseText);cursor:default}
-.md-image-edit:hover{color:var(--baseTextContrast)}
+@media (hover:hover) and (pointer:fine){.md-image-edit:hover{color:var(--baseTextContrast)}}
 .md-image-edit svg{display:block}
 .md-image-edit:focus-visible{outline:1px solid var(--vscode-focusBorder,Highlight)}
 
-dialog{max-width:min(420px,90vw);border:1px solid var(--vscode-focusBorder,GrayText);padding:20px;background:var(--vscode-editorWidget-background,Canvas);color:var(--vscode-editor-foreground,CanvasText);font:inherit}
-dialog h2{font-size:14px;margin:0 0 8px}dialog p{margin:0 0 16px}dialog form>div{display:flex;justify-content:flex-end;gap:8px}
+/* MDXEditor's image dialog: under reduced motion it fades in without its rise and zoom. */
+@media (prefers-reduced-motion:reduce){body .mdxeditor-popup-container [class*=ialogContent_]{animation-name:dor-fade}}
+@keyframes dor-fade{from{opacity:0}}
