@@ -2,9 +2,9 @@ import type { FileHandle } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { dehydrateSequence, openSequence, stateSequence, TOOL_SAVE_REQUEST, toolSaveReply } from '@dor-tools/api/osc';
-import { announceTool, contentType, isInsideRoot, localRealpath, openRegularFile, readBody, readJsonBody, reply, startToolServer } from '@dor-tools/scaffold/server';
+import { announceTool, contentType, isInsideRoot, localRealpath, openRegularFile, readBody, readJsonBody, reply, startToolServer, tellHost } from '@dor-tools/scaffold/server';
 import { HOST_SAVE_ROUTE, HttpError, pathSegments, savePages } from '@dor-tools/scaffold/shared';
-import { editableImageType, fileViewerFormat, viewerTitle, type FileFormat } from './file-viewer-format.js';
+import { editableImageType, fileViewerFormat, SAMPLE_KEY, viewerTitle, type FileFormat } from './file-viewer-format.js';
 import { EDITOR_CSP } from './editor-page.js';
 import { editorKind, editorRoutes, imagesRoute, storePath, TEXT_BOUND, type Reading } from './editor-routes.js';
 import { openImage } from './markdown-images.js';
@@ -162,7 +162,7 @@ export async function startFileViewer(input: string, { onDirty = () => {}, onOpe
         // A link's target is the document's choice, never the user's own pick: never `trusted`.
         const open = { path: link.path ? resolve(root, link.path) : target, place, fragment: link.fragment };
         if (open.path === target && place === 'self' && link.fragment) return false;
-        openSequence(open); // Bound and validate before handing even a test callback the request.
+        openSequence(open, SAMPLE_KEY); // Bound and validate before handing even a test callback the request.
         onOpen(open);
         return true;
       },
@@ -209,18 +209,18 @@ export async function startFileViewer(input: string, { onDirty = () => {}, onOpe
   } catch (error) { await closeFiles(); throw error; }
 }
 
-/** The `dor __view-file <file>` entry, and `__view-code`'s: starts the viewer, which outlives the
- * call, and returns its title and OSC 367 announcement for the caller to print.
- * It is safe to stop: a Markdown document's reading position is its payload,
- * read back from the `rehydrate` parameter of its page's first request
- * (`editorRoutes`); any other file is its whole state. */
-export async function runFileViewer(file: string, formatOf: (path: string) => FileFormat | null): Promise<string> {
+/** The `dor __view-file <file>` entry, and `__view-code`'s: starts the viewer,
+ * which outlives the call, and tells the host its title and OSC 367
+ * announcement (`announceTool`). It is safe to stop: a Markdown document's
+ * reading position is its payload, read back from the `rehydrate` parameter of
+ * its page's first request (`editorRoutes`); any other file is its whole state. */
+export async function runFileViewer(file: string, formatOf: (path: string) => FileFormat | null): Promise<void> {
   const reading: Reading | undefined = formatOf(file)?.markdown ? {} : undefined;
-  const viewer = await startFileViewer(file, { formatOf, reading, onDirty: dirty => { process.stdout.write(stateSequence({ dirty })); }, onOpen: open => { process.stdout.write(openSequence(open)); } });
-  // An editor reports its own state once loaded; a view of anything else
-  // cannot change, so it is clean from the start (docs/specs/dor-tools-suite.md).
+  const viewer = await startFileViewer(file, { formatOf, reading, onDirty: dirty => tellHost(key => stateSequence({ dirty }, key)), onOpen: open => tellHost(key => openSequence(open, key)) });
   // Every view writes a payload as it stops, so a navigation never waits for
   // one; one with no position says it kept nothing.
-  return announceTool(viewer, viewerTitle(viewer.target), { dehydrate: () => dehydrateSequence(reading?.position) })
-    + (viewer.editable ? '' : stateSequence({ dirty: false }));
+  announceTool(viewer, viewerTitle(viewer.target), { dehydrate: key => dehydrateSequence(reading?.position, key) });
+  // An editor reports its own state once loaded; a view of anything else
+  // cannot change, so it is clean from the start (docs/specs/dor-tools-suite.md).
+  if (!viewer.editable) tellHost(key => stateSequence({ dirty: false }, key));
 }

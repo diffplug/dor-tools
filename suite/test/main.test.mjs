@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, test } from 'node:test';
 import { parseToolAnnounce } from '@dor-tools/api/osc';
+import { HOST_ENV, TERMINAL_TO_STDOUT, unkeyed } from './run-key.mjs';
 
 // `dist/main.js`, which the package's `dormouse.yml` runs as a user Tool.
 const main = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -17,7 +18,7 @@ afterEach(async () => { await rm(base, { recursive: true, force: true }); });
 
 /** Runs `main` with `args`; resolves with its output once it announces. */
 async function announce(args) {
-  const child = spawn(process.execPath, [main, ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn(process.execPath, [...TERMINAL_TO_STDOUT, main, ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: HOST_ENV });
   const exited = once(child, 'exit');
   let output = '';
   const serve = await new Promise((resolve, reject) => {
@@ -25,7 +26,7 @@ async function announce(args) {
     setTimeout(() => reject(new Error(`no announcement: ${JSON.stringify(output)}`)), 5_000).unref();
     child.stdout.on('data', chunk => {
       output += chunk;
-      const match = /\x1b\]367;(serve;[^\x07]*)\x07/.exec(output);
+      const match = /\x1b\]367;(serve;[^\x1b]*)\x1b\\/.exec(unkeyed(output));
       if (match) resolve(parseToolAnnounce(match[1]));
     });
   }).catch(error => { child.kill(); throw error; });

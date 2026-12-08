@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { parseToolAnnounce } from '@dor-tools/api/osc';
+import { HOST_ENV, RUN_KEY, TERMINAL_TO_STDOUT, unkeyed } from './run-key.mjs';
 import { startFileViewer } from '../dist/file-viewer.js';
 import { startFolderViewer } from '../dist/folder-viewer.js';
 import { toolAnnouncement } from '@dor-tools/scaffold/shared';
@@ -77,7 +78,7 @@ test('editor saves require same-origin POST and a matching revision, and serve o
 
 test('an editable viewer announces save; a view-only file and the folder viewer refuse it', async () => {
   const text = await start('notes.txt', 'text\n');
-  assert.equal(parseToolAnnounce(toolAnnouncement(text, viewerTitle(text.target)).split('\x1b]367;')[1].slice(0, -1)).save, text.path.replace(/view$/, 'host-save'));
+  assert.equal(parseToolAnnounce(unkeyed(toolAnnouncement(text, RUN_KEY, { title: viewerTitle(text.target) })).split('\x1b]367;')[1].slice(0, -2)).save, text.path.replace(/view$/, 'host-save'));
   const html = await start('page.html', '<h1>hi</h1>');
   assert.equal(html.save, undefined);
   assert.equal((await post(html, html.path.replace(/file\/.*$/, 'host-save'), { v: 1 }, '')).status, 403);
@@ -439,15 +440,16 @@ test('a PNG or JPEG whose header declares more pixels than the editor takes open
 async function runViewer(file) {
   const dist = name => JSON.stringify(pathToFileURL(join(import.meta.dirname, '../dist', name)).href);
   const script = `const { runFileViewer } = await import(${dist('runtime.js')}); const { fileViewerFormat } = await import(${dist('file-viewer-format.js')});`
-    + ` process.stdout.write(await runFileViewer(${JSON.stringify(file)}, fileViewerFormat));`;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+    + ` await runFileViewer(${JSON.stringify(file)}, fileViewerFormat);`;
+  const child = spawn(process.execPath, [...TERMINAL_TO_STDOUT, '--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'], env: HOST_ENV });
   const run = { child, output: '', exited: once(child, 'exit') };
-  child.stdout.on('data', chunk => { run.output += chunk; });
-  while (!/\u001b]367;serve;[^\u0007]*\u0007/.test(run.output) && child.exitCode === null) await new Promise(resolve => setTimeout(resolve, 20));
-  run.serve = parseToolAnnounce(/\u001b]367;(serve;[^\u0007]*)\u0007/.exec(run.output)?.[1]);
+  let raw = '';
+  child.stdout.on('data', chunk => { raw += chunk; run.output = unkeyed(raw); });
+  while (!/\u001b]367;serve;[^\u001b]*\u001b\\/.test(run.output) && child.exitCode === null) await new Promise(resolve => setTimeout(resolve, 20));
+  run.serve = parseToolAnnounce(/\u001b]367;(serve;[^\u001b]*)\u001b\\/.exec(run.output)?.[1]);
   return run;
 }
-const payloadOf = output => /\u001b]367;dehydrate;([^\u0007]*)\u0007/.exec(output)?.[1];
+const payloadOf = output => /\u001b]367;dehydrate;([^\u001b]*)\u001b\\/.exec(output)?.[1];
 
 test('a real file viewer declares itself safe to stop, and writes a payload holding nothing on the way out', { timeout: 10_000, skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
   const file = join(root, 'notes.txt');

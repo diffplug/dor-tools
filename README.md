@@ -54,7 +54,7 @@ tools:
     from: notes-tool
 ```
 
-A Tool can also tell Dormouse things while it runs, by printing short escape sequences:
+A Tool can also tell Dormouse things while it runs, by writing short escape sequences to its terminal, each ending with the key Dormouse gives that run:
 
 | It says | Dormouse then |
 | - | - |
@@ -65,7 +65,7 @@ A Tool can also tell Dormouse things while it runs, by printing short escape seq
 
 `dor skill tools` prints the full guide, with every sequence and the loop for changing a running Tool. It is written for a coding agent.
 
-[`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages. It is a draft for 0.1.
+[`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages. It is a draft for 0.2.
 
 ## Packages
 
