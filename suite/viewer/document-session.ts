@@ -76,7 +76,7 @@ export const stateLabel = ({ loaded, dirty, saving }: DocumentState) =>
 
 /** Asks through the page's `#confirm` dialog, before a reload, whether to
  * discard edits: true when its form closes it with the value `discard`.
- * Enter and Escape keep the edits, and a digit chooses at once. */
+ * Enter and Escape keep the edits, and a digit chooses on its release. */
 function confirmDiscard(): Promise<boolean> {
   const dialog = document.getElementById('confirm') as HTMLDialogElement;
   dialog.returnValue = 'cancel';

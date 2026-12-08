@@ -55,6 +55,7 @@ body .mdxeditor-toolbar button{padding:2px}
 .md-link-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:12px;padding:5px 7px;border:0;border-radius:2px;background:transparent;color:inherit;cursor:pointer}
 .md-link-menu button:focus-visible{background:var(--baseBgHover);outline:1px solid var(--accentBorder)}
 @media (hover:hover) and (pointer:fine){.md-link-menu button:hover{background:var(--baseBgHover);outline:1px solid var(--accentBorder)}}
+@media (prefers-reduced-motion:no-preference){.md-link-menu button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}.md-link-menu button:is(:active,[data-key-pressed]){transform:scale(.97)}}
 .md-link-menu kbd{font:inherit;color:var(--vscode-descriptionForeground,color-mix(in srgb,currentColor 65%,transparent))}
 
 /* Prose: the terminal's font size, tight leading and margins. */

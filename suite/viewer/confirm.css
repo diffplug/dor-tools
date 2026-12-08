@@ -4,4 +4,4 @@ dialog h2{font-size:14px;margin:0 0 8px}dialog p{margin:0 0 16px}dialog form>div
 dialog button{font:inherit;font-size:12px;color:inherit;border:0;background:transparent;padding:3px 7px;border-radius:3px;cursor:pointer;white-space:nowrap}
 dialog kbd{font:inherit;color:var(--vscode-descriptionForeground,color-mix(in srgb,currentColor 65%,transparent))}
 @media (hover:hover) and (pointer:fine){dialog button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}}
-@media (prefers-reduced-motion:no-preference){dialog button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}dialog button:active{transform:scale(.97)}}
+@media (prefers-reduced-motion:no-preference){dialog button{transition:transform 160ms cubic-bezier(.23,1,.32,1)}dialog button:is(:active,[data-key-pressed]){transform:scale(.97)}}

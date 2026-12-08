@@ -129,6 +129,38 @@ test('the discard prompt numbers its choices, and a digit chooses at once: 1 kee
   }
 });
 
+test('a digit sinks its choice while held and acts on release; Escape while held drops it', async () => {
+  const { window: w } = new JSDOM(editorPage('doc.md'));
+  const dialog = w.document.getElementById('confirm');
+  dialog.showModal = () => { dialog.setAttribute('open', ''); dialog.querySelector('button').focus(); };
+  for (const button of dialog.querySelectorAll('button')) {
+    button.addEventListener('click', event => { event.preventDefault(); dialog.returnValue = button.value; dialog.dispatchEvent(new w.Event('close')); });
+  }
+  globalThis.document = w.document;
+  const { doc, edit, held } = session();
+  await doc.load();
+  edit('unsaved');
+  const reloading = doc.reload();
+  const discard = dialog.querySelectorAll('button')[1];
+  const send = (type, init) => w.document.activeElement.dispatchEvent(new w.KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+  send('keydown', { key: 'Enter', code: 'Enter' });
+  assert.ok(dialog.querySelector('button').hasAttribute('data-key-pressed'), 'Enter sinks the focused choice');
+  send('keydown', { key: 'Escape', code: 'Escape' });
+  send('keyup', { key: 'Enter', code: 'Enter' });
+  send('keydown', { key: '2', code: 'Digit2' });
+  assert.ok(discard.hasAttribute('data-key-pressed'), 'sinks on keydown');
+  send('keydown', { key: 'Escape', code: 'Escape' });
+  send('keyup', { key: '2', code: 'Digit2' });
+  assert.ok(!discard.hasAttribute('data-key-pressed'), 'Escape drops the press');
+  assert.equal(dialog.returnValue, 'cancel', 'nothing chosen');
+  send('keydown', { key: '2', code: 'Digit2' });
+  send('keydown', { key: '2', code: 'Digit2', repeat: true });
+  assert.equal(dialog.returnValue, 'cancel', 'holding acts on nothing');
+  send('keyup', { key: '2', code: 'Digit2' });
+  await reloading;
+  assert.equal(held.text, 'original', 'the release discards');
+});
+
 test('edits immediately after applying a reload are never rebased as saved', async () => {
   let applies = 0;
   const { doc, edit, held } = session(undefined, undefined, () => {
