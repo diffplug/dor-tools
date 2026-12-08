@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { constants } from 'node:fs';
+import { closeSync, constants, openSync } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import * as nodePath from 'node:path';
+import { WriteStream } from 'node:tty';
+import { TOOL_KEY_ENV, validToolKey } from '@dor-tools/api/osc';
 import { allowsToolRequest } from './loopback-guard.js';
 import { HttpError, mediaType, parseJsonBody, responseHeaders, toolAnnouncement } from './http.js';
 
@@ -111,25 +113,59 @@ export async function startToolServer({ csp, post = false, hostSave = false, chu
   };
 }
 
-/** Stops `tool` on SIGINT or SIGTERM, and returns what the Tool prints for
- * its caller: an OSC 2 `title`, when it has one, and the OSC 367 `serve`
- * announcement (`toolAnnouncement`). With `dehydrate`, the Tool declares itself
- * safe to stop and writes that sequence on the way out
+/** The run's key, read once and taken out of the environment, so no program
+ *  the Tool starts inherits it (PROTOCOL.md -> The run's key). */
+const runKey = process.env[TOOL_KEY_ENV];
+delete process.env[TOOL_KEY_ENV];
+
+/** The controlling terminal, opened on first use; null where there is none. */
+let terminal: WriteStream | null | undefined;
+
+/**
+ * Writes `message`, given the run's key from `DOR_TOOL_KEY`, to the Tool's
+ * controlling terminal (`/dev/tty`, or `\\.\CONOUT$` on Windows), never its
+ * standard output, so a pipe or a log never holds the key (PROTOCOL.md ->
+ * Writing to the terminal). Without a key or a terminal there is no host to
+ * tell, and it writes nothing. A terminal stream writes Unicode to a Windows
+ * console, whose code page would misread bytes.
+ */
+export function tellHost(message: (key: string) => string): void {
+  if (!validToolKey(runKey)) return;
+  if (terminal === undefined) {
+    let fd: number | undefined;
+    try {
+      // Node opens a bare `CONOUT$` as an ordinary file, and its console writer
+      // needs read access, so Windows takes the device path, read/write.
+      fd = openSync(process.platform === 'win32' ? String.raw`\\.\CONOUT$` : '/dev/tty', 'r+');
+      terminal = new WriteStream(fd);
+      // Never what keeps the Tool alive; a pending write still does.
+      terminal.unref();
+      terminal.on('error', () => { terminal = null; });
+    } catch {
+      if (fd !== undefined) closeSync(fd);
+      terminal = null;
+    }
+  }
+  terminal?.write(message(runKey));
+}
+
+/** Stops `tool` on SIGINT or SIGTERM, and tells the host the Tool serves it:
+ * an OSC 2 `title`, when it has one, and the `serve` announcement
+ * (`toolAnnouncement`), through `tellHost`. With `dehydrate`, the Tool
+ * declares itself safe to stop and writes that message on the way out
  * (docs/specs/dor-tool.md -> Reaping). */
 export function announceTool(
   tool: { port: number; path: string; save?: string; close(): Promise<void> },
   title?: string,
-  { dehydrate }: { dehydrate?: () => string } = {},
-): string {
+  { dehydrate }: { dehydrate?: (key: string) => string } = {},
+): void {
   const stop = () => {
     // Fidelity, never correctness: a state that cannot be written is dropped,
     // and the stop goes on.
-    let sequence: string | null = null;
-    try { sequence = dehydrate?.() ?? null; } catch { /* restart from args */ }
-    if (sequence) process.stdout.write(sequence);
+    try { if (dehydrate) tellHost(dehydrate); } catch { /* restart from args */ }
     void tool.close().then(() => { process.exitCode = 0; });
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
-  return toolAnnouncement(tool, title, { dehydrate: dehydrate !== undefined });
+  tellHost(key => toolAnnouncement(tool, key, { title, dehydrate: dehydrate !== undefined }));
 }

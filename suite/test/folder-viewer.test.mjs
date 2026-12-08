@@ -8,7 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, test } from 'node:test';
 import { folderDehydrateSequence, oscOpen, readFolderViewState, startFolderViewer } from '../dist/folder-viewer.js';
-import { parseToolDehydrate, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, TOOL_PAYLOAD_LIMIT } from '@dor-tools/api/osc';
+import { keyedToolContent, parseToolDehydrate, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, TOOL_PAYLOAD_LIMIT } from '@dor-tools/api/osc';
+import { HOST_ENV, RUN_KEY, TERMINAL_TO_STDOUT, unkeyed } from './run-key.mjs';
 import { folderViewerPage } from '../dist/folder-viewer-page.js';
 
 const posixOnly = { skip: process.platform === 'win32' ? 'POSIX file names and symlinks' : false };
@@ -422,10 +423,10 @@ test('the page\'s Enter waits for a select in flight as a double-click does', as
 
 test('writes each open as OSC 367, and answers an error for a path the host would refuse', async () => {
   const written = [];
-  const open = oscOpen(text => written.push(text));
+  const open = oscOpen(message => written.push(message(RUN_KEY)));
   assert.deepEqual(await open('/x/a.txt', true), { ok: true, status: 'sent' });
   assert.equal(written.length, 1);
-  assert.match(written[0], /^\u001b]367;open;/);
+  assert.match(written[0], new RegExp(`^\u001b]367;open;.*;${RUN_KEY}\u001b\\\\$`));
   for (const path of ['/x/line\nbreak.txt', '\\\\server\\share\\a.txt', '/' + 'a'.repeat(2048)]) {
     const result = await open(path, false);
     assert.equal(result.ok, false, path);
@@ -437,7 +438,7 @@ test('writes each open as OSC 367, and answers an error for a path the host woul
 
 test('answers a page-visible error when JSON escaping makes an open payload too large', async () => {
   const written = [];
-  const open = oscOpen(text => written.push(text));
+  const open = oscOpen(message => written.push(message(RUN_KEY)));
   for (const path of ['/' + '"'.repeat(2047), 'C:' + '\\'.repeat(2046)]) {
     const result = await open(path, false);
     assert.equal(result.ok, false);
@@ -487,14 +488,14 @@ test('keeps the view the page reports, as relative paths only, and serves it bac
 
 test('its dehydrate payload round-trips, dropping expansions until it fits the host bound', () => {
   const state = { expanded: ['src', 'src/lib'], selected: 'README.md', showIgnored: false };
-  const content = sequence => /^\u001b]367;(.*)\u0007$/s.exec(sequence)[1];
+  const content = sequence => keyedToolContent(/^\u001b]367;(.*)\u001b\\$/s.exec(sequence)[1], RUN_KEY);
   // The parameter the host builds from the state the Tool's sequence kept.
   const param = sequence => new URL(rehydrateUrl('http://127.0.0.1:1/', parseToolDehydrate(content(sequence)))).searchParams.get(REHYDRATE_PARAM);
-  assert.deepEqual(readFolderViewState(readRehydrateParam(param(folderDehydrateSequence(state))).state), state);
+  assert.deepEqual(readFolderViewState(readRehydrateParam(param(folderDehydrateSequence(state, RUN_KEY))).state), state);
   // Names of two-byte characters: the parameter's 3,072 bytes bite before the payload's 4,096.
   const many = { ...state, expanded: Array.from({ length: 256 }, (_, i) => `dir-${i}/${'\u00e9'.repeat(30)}`) };
-  const sequence = folderDehydrateSequence(many);
-  assert.ok(sequence.length <= TOOL_PAYLOAD_LIMIT + 32);
+  const sequence = folderDehydrateSequence(many, RUN_KEY);
+  assert.ok(sequence.length <= TOOL_PAYLOAD_LIMIT + 32 + RUN_KEY.length);
   assert.ok(param(sequence).length <= REHYDRATE_PARAM_LIMIT);
   const restored = readRehydrateParam(param(sequence)).state;
   assert.ok(restored.expanded.length > 0 && restored.expanded.length < 256);
@@ -504,20 +505,20 @@ test('its dehydrate payload round-trips, dropping expansions until it fits the h
 /** `dor __view-folder` as a real process: what it prints, until it exits. */
 function viewerProcess(dir) {
   const runtime = pathToFileURL(join(import.meta.dirname, '../dist/runtime.js')).href;
-  const script = `const { runFolderViewer } = await import(${JSON.stringify(runtime)}); process.stdout.write(await runFolderViewer(${JSON.stringify(dir)}));`;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const script = `const { runFolderViewer } = await import(${JSON.stringify(runtime)}); await runFolderViewer(${JSON.stringify(dir)});`;
+  const child = spawn(process.execPath, [...TERMINAL_TO_STDOUT, '--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'], env: HOST_ENV });
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
   const exited = new Promise(resolve => child.on('exit', resolve));
   const announced = new Promise((resolve, reject) => {
     const check = () => {
-      const serve = /\u001b]367;serve;([^\u0007]*)\u0007/.exec(output);
+      const serve = /\u001b]367;serve;([^\u001b]*)\u001b\\/.exec(unkeyed(output));
       if (serve) { child.stdout.off('data', check); resolve(JSON.parse(serve[1])); }
     };
     child.stdout.on('data', check);
     child.on('exit', () => reject(new Error(`exited before announcing: ${output}`)));
   });
-  return { child, exited, announced, output: () => output };
+  return { child, exited, announced, output: () => unkeyed(output) };
 }
 
 test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and reopens from it', { skip: process.platform === 'win32' ? 'SIGINT cannot be sent to a Windows child' : false }, async () => {
@@ -530,7 +531,7 @@ test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and
   assert.equal((await post(viewer, 'state', view)).status, 200);
   first.child.kill('SIGINT');
   await first.exited;
-  const payload = /\u001b]367;dehydrate;([^\u0007]*)\u0007/.exec(first.output())?.[1];
+  const payload = /\u001b]367;dehydrate;([^\u001b]*)\u001b\\/.exec(first.output())?.[1];
   assert.ok(payload, first.output());
   assert.deepEqual(JSON.parse(payload), { v: 1, state: view });
 
@@ -551,7 +552,7 @@ test('a real viewer declares itself safe to stop, writes its view on Ctrl+C, and
       await next.exited;
     }
     // One left collapsed says, as it stops, that it kept nothing.
-    if (expected === null) assert.match(next.output(), /\u001b]367;dehydrate;\{"v":1\}\u0007/);
+    if (expected === null) assert.match(next.output(), /\u001b]367;dehydrate;\{"v":1\}\u001b\\/);
   }
 });
 

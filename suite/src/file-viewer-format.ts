@@ -139,3 +139,7 @@ export function fileViewerFormat(path: string): FileFormat | null {
   if (!mime) return null;
   return MARKDOWN.has(ext) ? { mime, text, markdown: true } : { mime, text };
 }
+
+/** A well-formed run's key, to build a message only to check that a host would
+ *  take it, before the Tool's own run key, if any, writes it. */
+export const SAMPLE_KEY = 'A'.repeat(22);

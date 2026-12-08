@@ -1,31 +1,28 @@
 # The Dor Tool protocol
 
-> **Status: 0.1.** This is the protocol as Dormouse implements it. It may change before 1.0.
+> **Status: 0.2.** This is the protocol as Dormouse implements it. It may change before 1.0. A 0.1 Tool, which writes its messages without a key, is no longer heard.
 
 A **Dor Tool** is a command that runs in a terminal and serves a page. A **host** is a terminal that runs the command and shows its page in the same pane. [Dormouse](https://dormouse.sh) is the first host. This document is what a second host, or a Tool written without this repository's packages, needs to agree on.
 
-A **run** is one execution of the command, from its start to its exit. Everything a Tool tells a host holds for that run alone, and the host forgets it when the run ends.
+A **run** is one execution of the command, from its start to its exit. Everything a Tool tells a host holds for that run alone, and the host forgets it when the run ends. Each run has its own [key](#the-runs-key), which is how the host tells the Tool's messages from anything else in its terminal.
 
 What this document says a host or a Tool does is a rule for all of them; what it says Dormouse does is that one host's choice. Every length is counted in UTF-8 bytes.
 
-The two sides talk over four channels. Only the save request is answered:
+One run, in order:
 
-| Channel | Direction | Carries |
-| - | - | - |
-| Escape sequences in the Tool's terminal output | Tool to host | everything the Tool tells the host |
-| The URL of the page's first request | host to Tool | a state to restore |
-| One HTTP request to the Tool's own port | host to Tool | "save now", and the Tool's answer |
-| The terminal's interrupt | host to Tool | "stop now" |
+| Message | Example |
+| - | - |
+| Host → Tool: env var | `DOR_TOOL_KEY=cheese` |
+| Tool → Host: OSC 367 | `ESC ] 367 ; serve ; {"v":1,"port":6008,"path":"/?t=Qx7","save":"/save?t=Qx7","dehydrate":true} ; cheese ESC \` |
+| Host → Tool: HTTP GET | `GET http://127.0.0.1:6008/?t=Qx7&rehydrate=eyJ2IjoxLCJzdGF0ZSI6eyJ0b3AiOjQwfX0` |
+| Tool → Host: OSC 367 | `ESC ] 367 ; state ; {"v":1,"dirty":true} ; cheese ESC \` |
+| Host → Tool: HTTP POST | `POST http://127.0.0.1:6008/save?t=Qx7` with body `{"v":1}` |
+| Tool → Host: HTTP reply | `200 {"v":1,"dirty":false}` |
+| Host → Tool: interrupt | `SIGINT`, or `CTRL_C_EVENT` on Windows |
+| Tool → Host: OSC 367 | `ESC ] 367 ; dehydrate ; {"v":1,"state":{"top":40}} ; cheese ESC \` |
+| Tool | exits, and its key is dead |
 
-```mermaid
-flowchart LR
-  tool["Tool: a command and its server"]
-  host["Host: a terminal and a page view"]
-  tool -- "OSC 367: serve, state, open, dehydrate" --> host
-  host -- "GET the page, first URL carries rehydrate" --> tool
-  host -- "POST: save now" --> tool
-  host -- "interrupt: stop now" --> tool
-```
+The `t=Qx7` in `path` and `save` is a random token the Tool makes fresh each run, so that no other page open in the user's browser can guess the Tool's URLs ([Guard the port](#the-page), [Saving](#saving)).
 
 ## What a host must do
 
@@ -48,23 +45,49 @@ A host may leave out only what a Tool cannot notice:
 | `dehydrate: true` | stop the Tool while it is out of sight and start it again later with its state; a host that never does has left nothing out |
 | `open` with `place: "preview"` | reuse one preview pane; a host without one opens the file as any other |
 
+## The run's key
+
+**A host makes a fresh key for each run and gives it to the Tool's process in its environment, as `DOR_TOOL_KEY`, when it starts it.** The key is 128 random bits, written as 22 characters of unpadded base64url (letters, digits, `-`, and `_`). It is good for that run alone: when the run ends, the host retires it and ignores every message that carries it.
+
+- **A Tool ends every message with its key.** A Tool started without `DOR_TOOL_KEY` is not running in a host, and writes no message.
+- **A Tool never writes its key anywhere but a message**: not to its output, a log, or its page. It does not pass the key to a child it does not trust, since a process holding the key can speak for the Tool.
+- **A host retires the key when the run ends**, and a message written after that is not the Tool's: a child left running, or a file that captured a message, can only repeat a retired key.
+- **A host never gives a terminal it starts a `DOR_TOOL_KEY` it inherited**, so a terminal opened from inside a Tool's run holds none of its key.
+- How a host knows when a run starts and ends is its own. Dormouse runs the command in a shell, and its shell integration reports each command's start and end.
+
 ## Messages
 
 A Tool writes a message to its terminal as one escape sequence. The spaces here are for reading; none is written:
 
 ```
-ESC ] 367 ; <verb> ; <json> BEL
+ESC ] 367 ; <verb> ; <json> ; <key> ESC \
 ```
 
 - `<verb>` is `serve`, `state`, `open`, or `dehydrate`.
 - `<json>` is one JSON object of at most 4,096 bytes, with `"v": 1`. A host ignores a message without it, one whose `v` it does not speak, and any field it does not know.
-- The sequence ends at `BEL` or at `ESC \`; a host accepts both. A Tool writes no raw control character inside it: JSON already escapes U+0000 to U+001F, and a Tool escapes U+007F to U+009F as `\u00XX` too, since one of those can end the sequence early.
-- A host consumes every `OSC 367` sequence, including malformed ones and verbs it does not know, shows none of it, and never replies.
-- **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.1, counts its text and not the wire.
+- `<key>` is the run's [key](#the-runs-key). It holds no `;`, so a host takes it from after the last `;`, and the JSON may hold `;` in its strings.
+- The sequence ends at `ESC \`, the standard string terminator, which no terminal sounds. A host also accepts `BEL`. A Tool writes no raw control character inside it: JSON already escapes U+0000 to U+001F, and a Tool escapes U+007F to U+009F as `\u00XX` too, since one of those can end the sequence early.
+- **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.2, counts its text and not the JSON.
 - A host ignores a malformed message whole. `serve` is the exception: a host ignores each invalid field of one and keeps the rest.
 - No other terminal uses the number. The published sequence lists of xterm, iTerm2, WezTerm, ConEmu, mintty and DomTerm, and the terminfo.dev table, were read in 2026-12; none assigns `OSC 367`, and the nearest is mintty's `OSC 440`. A terminal that is not a host ignores it, as terminals do every `OSC` they do not know.
 
-Terminal output is not trusted. A file printed with `cat`, or a program on another machine, can write these bytes too. A host must act on a message only when it comes from the output of a command the host itself started as a Tool, during that run. It must treat every field as untrusted text: bound it, drop control characters, and never let a path name another machine.
+### Writing to the terminal
+
+**A Tool writes its messages to its controlling terminal, never to its standard output or error.** On Linux and macOS that is `/dev/tty`; on Windows it is the console device `\\.\CONOUT$`, opened for reading and writing (a bare `CONOUT$` is an ordinary file to some runtimes, Node's among them). A command whose output is piped into a file or another program (`tool | tee log`) still reaches the host, and the key never lands in the file. A Tool that cannot open its terminal has no host to tell, and writes nothing.
+
+A shell script does it in one line:
+
+```sh
+printf '\033]367;state;{"v":1,"dirty":true};%s\033\\' "$DOR_TOOL_KEY" > /dev/tty
+```
+
+### What a host does with them
+
+Terminal output is not trusted. A file printed with `cat`, a child's log line, or a program on another machine can write these bytes too. The key is what makes a message the Tool's.
+
+- **A host removes every `OSC 367` sequence from the terminal's output where it first reads it**, valid or not, keyed or not, of any verb, including one split across reads, before it stores, shows, or forwards any of that output. A key never reaches a scrollback, a replay, or another viewer.
+- **A host acts on a message only when its key equals the live run's key**, compared in constant time, and ignores every other one. It never replies.
+- **A host treats every field as untrusted text** even from the Tool: it bounds it, drops control characters, and never lets a path name another machine.
 
 ### `serve`
 
@@ -119,7 +142,7 @@ Written whenever the Tool's unsaved state changes. A host starts each run not kn
 {"v": 1, "state": {"tab": "open", "scroll": 1240}}
 ```
 
-A small state the Tool writes after the host's interrupt, just before it exits. `state` is any JSON value except `null`, and means nothing to the host. A Tool with nothing to restore writes `{"v": 1}` with no `state`, which tells the host not to wait for one. A host keeps a state only from a run that announced `dehydrate: true`, only when it is written after the host's own interrupt, and only the last. It keeps the `state` value and nothing else from the message. [Restoring state](#restoring-state) has the size limit.
+A small state the Tool writes after the host's interrupt, just before it exits, which is still inside the run, so its key is still live. `state` is any JSON value except `null`, and means nothing to the host. A Tool with nothing to restore writes `{"v": 1}` with no `state`, which tells the host not to wait for one. A host keeps a state only from a run that announced `dehydrate: true`, only when it is written after the host's own interrupt, and only the last. It keeps the `state` value and nothing else from the message. [Restoring state](#restoring-state) has the size limit.
 
 ## The page
 
@@ -141,23 +164,25 @@ sequenceDiagram
   participant P as Tool's page
   participant T as Tool's process
   participant H as Host
-  T->>H: serve, with a save path
-  P->>T: an edit
-  T->>H: state, dirty true
+  H->>T: env var: DOR_TOOL_KEY, as the run starts
+  T->>H: OSC 367: serve, with a port and a save path
+  H->>P: HTTP GET to the Tool's port: opens the page
+  P->>T: the user's edit, in the Tool's own way
+  T->>H: OSC 367: state, dirty true
   Note over H: marks the pane unsaved
   Note over H: the user closes the pane and picks Save
-  H->>T: POST to the save path
+  H->>T: HTTP POST to the save path: save now
   T->>P: save, in the Tool's own way
   alt saved
-    T-->>H: 200, dirty false
-    Note over H: closes the pane
+    T-->>H: HTTP reply: 200, dirty false
+    Note over H: closes the pane, which ends the run and its key
   else not saved
-    T-->>H: 200, dirty true, and an error
+    T-->>H: HTTP reply: 200, dirty true, and an error
     Note over H: keeps the pane and shows the error
   end
 ```
 
-**Put an unguessable token in the `save` path, made fresh each run.** It is all that keeps another page from asking. A browser always sends `Origin` on a cross-site POST, so a Tool also refuses a save request that carries one.
+**Put an unguessable token in the `save` path, made fresh each run, and refuse a save request that carries an `Origin`.** A browser always sends `Origin` on a cross-site POST, so the refusal stops another web page; the token stops anything else that was never told the path.
 
 ## Stopping and restoring
 
@@ -205,19 +230,20 @@ sequenceDiagram
   participant T as Tool, first run
   participant H as Host
   participant N as Tool, next run
-  T->>H: serve, with a port and dehydrate true
-  H->>T: GET the page
-  Note over H: the pane goes out of sight
-  H->>T: interrupt
-  T->>H: dehydrate, with a state
-  Note over T: exits
+  H->>T: env var: DOR_TOOL_KEY, as the run starts
+  T->>H: OSC 367: serve, with a port and dehydrate true
+  H->>T: HTTP GET: the page
+  Note over H: the pane goes out of sight, and the Tool has not reported dirty true
+  H->>T: interrupt: stop now
+  T->>H: OSC 367: dehydrate, with a state
+  Note over T: exits, and its key is dead
   Note over H: keeps the state
   Note over H: the pane is shown again
-  H->>N: runs the same command
-  N->>H: serve
-  H->>N: GET the page, rehydrate on this first URL
+  H->>N: env var: a fresh DOR_TOOL_KEY, as it runs the same command
+  N->>H: OSC 367: serve
+  H->>N: HTTP GET: the page, rehydrate on this first URL
   Note over N: restores from the state
-  H->>N: any later load, no rehydrate
+  H->>N: HTTP GET: any later load, no rehydrate
 ```
 
 ### A link, then Back
@@ -230,28 +256,28 @@ sequenceDiagram
   participant H as Host
   participant B as Tool on b.md
   Note over A: announced dehydrate true
-  Note over A: the user clicks a link to b.md#second
-  A->>H: open b.md, place self, fragment second
+  Note over A: the user clicks a link to b.md, heading second
+  A->>H: OSC 367: open b.md, place self, fragment second
   Note over H: checks it can open b.md, and asks first if a.md is unsaved
-  H->>A: interrupt
-  A->>H: dehydrate, with its position
-  Note over A: exits
+  H->>A: interrupt: stop now
+  A->>H: OSC 367: dehydrate, with its position
+  Note over A: exits, and its key is dead
   Note over H: history is a.md with that state, then b.md
-  H->>B: runs the command for b.md in the same pane
-  B->>H: serve
-  H->>B: GET the page, rehydrate carries the fragment
+  H->>B: env var: a fresh DOR_TOOL_KEY, as it runs the command for b.md in the same pane
+  B->>H: OSC 367: serve
+  H->>B: HTTP GET: the page, rehydrate carries the fragment
   Note over H: offers Back, and the user presses it
-  H->>B: interrupt
-  B->>H: dehydrate, with its position
-  Note over B: exits
-  H->>A: runs the command for a.md again
-  A->>H: serve
-  H->>A: GET the page, rehydrate carries the state a.md left
+  H->>B: interrupt: stop now
+  B->>H: OSC 367: dehydrate, with its position
+  Note over B: exits, and its key is dead
+  H->>A: env var: a fresh DOR_TOOL_KEY, as it runs the command for a.md again
+  A->>H: OSC 367: serve
+  H->>A: HTTP GET: the page, rehydrate carries the state a.md left
 ```
 
-## Not in 0.1
+## Not in 0.2
 
-- **Declaring and starting a Tool.** Each host has its own way. Dormouse reads a `dormouse.yml` and runs `dor tool <name>`; the [README](README.md) shows both. A second host may read the same file or not.
-- **`key`.** A `serve` field by which a running Tool changes the identity Dormouse reuses its pane under. Identity comes from how a Tool is declared, which is not in the protocol, so neither is this.
-- **Theme.** Dormouse gives a Tool's page its colors by rewriting the page as it passes through a proxy, publishing `--vscode-*` CSS variables, a body class, and a `dormouse:theme` event. None of that is protocol yet. A page should give every variable a fallback and follow `prefers-color-scheme` without one. The theme enters the protocol in 0.2.
+- **Declaring and starting a Tool.** Each host has its own way. Dormouse reads a `dormouse.yml` and runs `dor tool <name>`; the [README](README.md) shows both. A second host may read the same file or not. Either way it gives the run its key.
+- **`serve`'s `key` field.** A field by which a running Tool changes the identity Dormouse reuses its pane under. Identity comes from how a Tool is declared, which is not in the protocol, so neither is this. It is unrelated to the run's key.
+- **Theme.** Dormouse gives a Tool's page its colors by rewriting the page as it passes through a proxy, publishing `--vscode-*` CSS variables, a body class, and a `dormouse:theme` event. None of that is protocol yet. A page should give every variable a fallback and follow `prefers-color-scheme` without one.
 - **`X-Dormouse-Preserve-CSP`.** A response header that tells Dormouse's proxy to keep the page's own Content Security Policy. It goes with the theme.
