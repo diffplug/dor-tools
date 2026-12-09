@@ -38,6 +38,45 @@ Dormouse opens files and folders in its own Tools: a file viewer with text, Mark
 
 ## 3. Write your own
 
+Start from [`@dor-tools/scaffold`](https://www.npmjs.com/package/@dor-tools/scaffold). It does the parts of a Tool that are easy to get wrong: it serves your page on loopback under an unguessable address, refuses requests from any other site, tells Dormouse the port, and carries the host's Save button and theme to your page.
+
+```sh
+npm install @dor-tools/scaffold
+```
+
+A complete Tool, `hello.mjs`:
+
+```js
+import { announceTool, reply, startToolServer } from '@dor-tools/scaffold/server';
+import { HttpError } from '@dor-tools/scaffold/shared';
+
+const tool = await startToolServer({
+  csp: "default-src 'none'",
+  unavailable: 'Page unavailable',
+  route: async (req, res, prefix) => {
+    if (req.url !== prefix) throw new HttpError(404);
+    reply(res, 200, '<h1>Hello</h1>', 'text/html; charset=utf-8');
+  },
+});
+announceTool({ ...tool, path: tool.prefix }, 'Hello');
+```
+
+Declare it in the project's `dormouse.yml`, beside `hello.mjs`:
+
+```yaml
+tools:
+  # Says hello.
+  hello:
+    run: [node, $HERE/hello.mjs]
+    prespawn_dedupe: [hello, $HERE]
+```
+
+Then run `dor tool hello`. With no `port:`, Dormouse shows nothing until the Tool announces its port, which `announceTool` does once the server listens.
+
+[`scaffold/README.md`](scaffold/README.md) covers the rest: reporting unsaved changes, answering Save, and following the host's theme. The built-in Tools in [`suite/`](suite/README.md) are built on it, and are the fullest examples.
+
+### Where a Tool lives
+
 A Tool is an entry under `tools:` in one of two files:
 
 | File | Holds | Approval |
@@ -54,7 +93,9 @@ tools:
     from: notes-tool
 ```
 
-A Tool can also tell Dormouse things while it runs, by writing short escape sequences to its terminal, each ending with the key Dormouse gives that run:
+### What a Tool can tell Dormouse
+
+A Tool tells Dormouse things while it runs by writing short escape sequences to its terminal, each ending with the key Dormouse gives that run:
 
 | It says | Dormouse then |
 | - | - |
@@ -62,6 +103,8 @@ A Tool can also tell Dormouse things while it runs, by writing short escape sequ
 | it has unsaved changes | asks before closing the pane, and can ask the Tool to save |
 | open this file | opens it as `dor open` would |
 | it can be restarted from its arguments | stops it after a while out of sight, and starts it again when shown |
+
+The scaffold's `announceTool` and `tellHost` write them for you, encoded by [`@dor-tools/api`](https://www.npmjs.com/package/@dor-tools/api). A Tool that is not written in JavaScript, or that brings its own server, can use `@dor-tools/api` alone, or write the same bytes from any language.
 
 `dor skill tools` prints the full guide, with every sequence and the loop for changing a running Tool. It is written for a coding agent.
 
@@ -71,11 +114,13 @@ A Tool can also tell Dormouse things while it runs, by writing short escape sequ
 
 | Package | Folder | What it is |
 | - | - | - |
-| `@dor-tools/api` | [`api/`](api/README.md) | The Tool protocol (OSC 367), for Tools and for the hosts that run them. No runtime dependencies. |
-| `@dor-tools/scaffold` | [`scaffold/`](scaffold/README.md) | Helpers for building a Tool on `api`: the loopback server under a capability URL, the save relay, the page's theme. Depends only on `api`. |
-| `@dor-tools/suite` | [`suite/`](suite/README.md) | The file, code, and folder Tools that Dormouse bundles as `builtin:file`, `builtin:code`, and `builtin:folder`, built on `scaffold`. |
+| [`@dor-tools/api`](https://www.npmjs.com/package/@dor-tools/api) | [`api/`](api/README.md) | The Tool protocol (OSC 367), for Tools and for the hosts that run them. No runtime dependencies. |
+| [`@dor-tools/scaffold`](https://www.npmjs.com/package/@dor-tools/scaffold) | [`scaffold/`](scaffold/README.md) | Helpers for building a Tool on `api`: the loopback server under a capability URL, the save relay, the page's theme. Depends only on `api`. |
+| [`@dor-tools/suite`](https://www.npmjs.com/package/@dor-tools/suite) | [`suite/`](suite/README.md) | The file, code, and folder Tools that Dormouse bundles as `builtin:file`, `builtin:code`, and `builtin:folder`, built on `scaffold`. |
 
 Each builds on the one above it, and each is published to npm under `@dor-tools`. They are at 0.x: the protocol and the APIs may change before 1.0.
+
+An MIT-licensed reference host is on the way.
 
 ## Build
 

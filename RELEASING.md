@@ -5,7 +5,7 @@ The three packages, `@dor-tools/api`, `@dor-tools/scaffold`, and `@dor-tools/sui
 ## Checklist
 
 1. **Open the release pull request.** Raise `version` in `api/package.json`, `scaffold/package.json`, and `suite/package.json` to the same value, and move [CHANGELOG.md](CHANGELOG.md)'s Unreleased entries under that version with today's date. While the packages are 0.x: a patch for a fix or a compatible addition, a minor for a breaking change.
-2. **Merge it once CI is green** on Linux, macOS, and Windows.
+2. **Merge it once CI is green** on Linux and Windows.
 3. **Wait for the `release` workflow on `main`.** It finds each version npm does not have, runs the tests, and stages those packages. A staged package is not public. Its run summary lists what it staged.
 4. **Approve each staged package, in this order: api, scaffold, suite.** `scaffold` depends on `api`, and `suite` on both, so this order keeps every published package installable.
 
