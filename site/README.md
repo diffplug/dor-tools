@@ -1,6 +1,6 @@
 # dor.tools
 
-The site at [dor.tools](https://dor.tools), built from this repository's Markdown: `README.md`, `PROTOCOL.md`, each package's `README.md`, and `CHANGELOG.md`. The Markdown is the only source of the text; `build.mjs` adds the page shell, heading ids, a table of contents, and the Mermaid diagrams, and maps links between those files to the site's pages. A relative link to a missing file, or a fragment naming no heading, fails the build.
+The site at [dor.tools](https://dor.tools), built from this repository's Markdown: `README.md`, `PROTOCOL.md`, each package's `README.md`, and `CHANGELOG.md`. The Markdown is the only source of the text; `build.mjs` adds the page shell, heading ids with a link to copy, a table of contents, and the Mermaid diagrams, and maps links between those files to the site's pages. A relative link to a missing file, or a fragment naming no heading, fails the build.
 
 From the root of this repository:
 

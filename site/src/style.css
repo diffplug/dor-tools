@@ -69,9 +69,29 @@ a:hover { text-decoration-thickness: 2px; }
 }
 
 header.site { border-bottom: 1px solid var(--faint); }
-header.site .bar { padding-block: 0.9rem; justify-content: space-between; }
+header.site .bar { padding-block: 0.9rem; justify-content: space-between; align-items: center; }
 header.site a { text-decoration: none; }
 header.site a:hover { text-decoration: underline; }
+
+.bar-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; }
+
+/* Every page's own source on GitHub: the loudest thing in the header. */
+header.site a.github {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+}
+header.site a.github:hover { text-decoration: none; filter: brightness(1.12); }
+header.site a.github svg { flex: none; }
 
 .brand { color: var(--fg); font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; }
 .brand::before {
@@ -169,9 +189,61 @@ footer.site a { color: inherit; }
 .prose h2 { font-size: 1.5rem; font-weight: 700; margin: 3rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid var(--faint); }
 .prose h3 { font-size: 1.1875rem; font-weight: 650; margin: 2.25rem 0 0.75rem; }
 
-.anchor { margin-left: 0.4em; color: var(--muted); text-decoration: none; opacity: 0; }
+/* Section links: a # after each heading, faint until the heading is hovered,
+   with a label saying what a click does, then what it did (src/site.js). */
+.anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  height: 1.5em;
+  margin-left: 0.3em;
+  vertical-align: 0.1em;
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  opacity: 0.3;
+  transition: opacity 0.15s, background-color 0.15s;
+}
 .anchor::before { content: "#"; }
-:hover > .anchor, .anchor:focus-visible { opacity: 1; }
+:hover > .anchor, .anchor:focus-visible, .anchor[data-copied] { opacity: 1; }
+.anchor:hover, .anchor:focus-visible, .anchor[data-copied] { background: var(--accent-soft); }
+.anchor:hover::after, .anchor:focus-visible::after, .anchor[data-copied]::after {
+  content: "Copy link";
+  position: absolute;
+  bottom: calc(100% + 0.4rem);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  background: var(--fg);
+  color: var(--bg);
+  font: 600 0.75rem/1.4 var(--sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.anchor[data-copied]::after { content: attr(data-copied); }
+/* Touch screens have no hover to reveal it. */
+@media (hover: none) { .anchor { opacity: 0.6; } }
+
+/* The section a link lands on flashes, so the eye finds it. */
+.prose :target { animation: target-flash 1.8s ease-out; border-radius: 4px; }
+@keyframes target-flash { from { background: var(--accent-soft); box-shadow: 0 0 0 0.35rem var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .prose :target { animation: none; } }
+
+.visually-hidden {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .prose ul, .prose ol { padding-left: 1.4rem; }
 .prose li + li { margin-top: 0.35rem; }

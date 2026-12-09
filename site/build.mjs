@@ -44,9 +44,9 @@ writeFileSync(path.join(out, '404.html'), pageHtml(notFound, docs[0].title.text)
 copyFileSync(path.join(here, 'src', 'style.css'), path.join(out, 'style.css'));
 
 // Mermaid loads each diagram type on demand; splitting keeps those as chunks,
-// so a page fetches only the types it draws.
+// so a page fetches only the types it draws. site.js runs on every page.
 await build({
-  entryPoints: [path.join(here, 'src', 'mermaid.js')],
+  entryPoints: [path.join(here, 'src', 'mermaid.js'), path.join(here, 'src', 'site.js')],
   outdir: path.join(out, 'assets'),
   bundle: true,
   splitting: true,

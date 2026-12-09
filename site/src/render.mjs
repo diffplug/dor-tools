@@ -70,7 +70,7 @@ function renderDoc(root, page) {
       return '';
     }
     headings.push({ level: Number(level), id, html: inner });
-    return `<h${level} id="${id}">${inner}<a class="anchor" href="#${id}" aria-label="Link to this section"></a></h${level}>\n`;
+    return `<h${level} id="${id}">${inner}<a class="anchor" href="#${id}" aria-label="Copy link to this section"></a></h${level}>\n`;
   });
   if (!title) throw new Error(`${page.source}: no top-level # title`);
 

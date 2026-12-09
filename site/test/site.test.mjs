@@ -27,6 +27,27 @@ test('builds every page, titled by its Markdown title', () => {
   assert.match(readFileSync(path.join(dist, '404.html'), 'utf8'), /<title>Page not found · Dor Tools<\/title>/);
 });
 
+test('every page has a GitHub button for its own source', () => {
+  for (const { source, url } of [...PAGES, { source: 'site/build.mjs', url: '/404.html' }]) {
+    const html = url === '/404.html' ? readFileSync(path.join(dist, '404.html'), 'utf8') : read(url);
+    const header = html.match(/<header class="site">[\s\S]*?<\/header>/)[0];
+    assert.match(header, new RegExp(`<a class="github" href="https://github\\.com/diffplug/dor-tools/blob/main/${source.replace(/\./g, '\\.')}"><svg [^>]*>[\\s\\S]*?</svg>View on GitHub</a>`), url);
+  }
+});
+
+test('every section heading carries a link to itself, and every page the script that copies it', () => {
+  let headings = 0;
+  for (const { url } of PAGES) {
+    const html = read(url);
+    assert.match(html, /<script type="module" src="\/assets\/site\.js"><\/script>/, url);
+    for (const [, level, id, inner] of html.matchAll(/<h([2-6]) id="([^"]*)">([\s\S]*?)<\/h\1>/g)) {
+      assert.ok(inner.endsWith(`<a class="anchor" href="#${id}" aria-label="Copy link to this section"></a>`), `${url} h${level}#${id}`);
+      headings++;
+    }
+  }
+  assert.ok(headings > 20, `checked ${headings} headings`);
+});
+
 test('every internal link and fragment lands on something in dist', () => {
   let checked = 0;
   for (const { url: from } of PAGES) {
