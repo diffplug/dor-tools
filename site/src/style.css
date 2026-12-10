@@ -93,16 +93,8 @@ header.site a.github {
 header.site a.github:hover { text-decoration: none; filter: brightness(1.12); }
 header.site a.github svg { flex: none; }
 
-.brand { color: var(--fg); font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; }
-.brand::before {
-  content: "";
-  display: inline-block;
-  width: 0.6em;
-  height: 0.6em;
-  margin-right: 0.45em;
-  border-radius: 2px;
-  background: var(--accent);
-}
+.brand { display: inline-flex; align-items: center; gap: 0.4em; color: var(--fg); font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; }
+.brand .mark { flex: none; width: 1.25em; height: 1.25em; color: var(--accent); }
 
 header.site ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 0; padding: 0; list-style: none; font-size: 0.9375rem; }
 header.site nav a { color: var(--muted); }
@@ -121,14 +113,30 @@ footer.site a { color: inherit; }
   grid-template-areas: "title" "toc" "body";
 }
 
+/* The home page's comic: under the title on a narrow screen, in a column at
+   the right on a wide one, where a contents column would otherwise go. */
+.hero { grid-area: hero; margin: 0 auto 2rem; max-width: 20rem; }
+.hero img { display: block; width: 100%; height: auto; border: 1px solid var(--faint); border-radius: 8px; }
+.layout.has-hero { grid-template-areas: "title" "hero" "toc" "body"; }
+
 @media (min-width: 64rem) {
-  .layout.has-toc {
+  .layout.has-hero {
+    grid-template-columns: minmax(0, var(--measure)) 20rem;
+    grid-template-areas: "title hero" "toc hero" "body hero";
+    column-gap: 4rem;
+    justify-content: start;
+  }
+  .has-hero .hero { align-self: start; margin: 2.75rem 0 0; }
+}
+
+@media (min-width: 64rem) {
+  .layout.has-toc:not(.has-hero) {
     grid-template-columns: minmax(0, var(--measure)) 15rem;
     grid-template-areas: "title toc" "body toc";
     column-gap: 4rem;
     justify-content: start;
   }
-  .has-toc .toc {
+  .has-toc:not(.has-hero) .toc {
     align-self: start;
     position: sticky;
     top: 0;

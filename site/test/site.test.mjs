@@ -35,6 +35,17 @@ test('every page has a GitHub button for its own source', () => {
   }
 });
 
+test('every page wears the wrench as its mark and favicon; only the home page shows the comic', () => {
+  assert.match(readFileSync(path.join(dist, 'favicon.svg'), 'utf8'), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 256 256">/);
+  for (const { url } of PAGES) {
+    const html = read(url);
+    assert.match(html, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/, url);
+    assert.match(html, /<a class="brand" href="\/"[^>]*><svg class="mark" aria-hidden="true"[^>]*><path [^>]*\/><\/svg>Dor Tools<\/a>/, url);
+    const heroes = html.match(/<figure class="hero"><img src="\/dor-tools\.webp" width="960" height="1200" alt="A comic: [^"]+"><\/figure>/g) ?? [];
+    assert.equal(heroes.length, url === '/' ? 1 : 0, url);
+  }
+});
+
 test('every section heading carries a link to itself, and every page the script that copies it', () => {
   let headings = 0;
   for (const { url } of PAGES) {
