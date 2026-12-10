@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "pnpm run build && node --test test/*.test.mjs",
-    "preview": "node -e \"const h=require('http'),f=require('fs'),p=require('path'),t={'.html':'text/html','.css':'text/css','.js':'text/javascript'};h.createServer((q,s)=>{let x=p.join('dist',p.normalize(decodeURIComponent(q.url.split(/[?#]/)[0])));if(x.endsWith(p.sep)||!p.extname(x))x=p.join(x,'index.html');f.readFile(x,(e,d)=>{s.writeHead(e?404:200,{'content-type':(e?'text/plain':t[p.extname(x)])||'application/octet-stream'});s.end(e?'Not found':d)})}).listen(8080,'127.0.0.1',()=>console.log('http://127.0.0.1:8080/'))\""
+    "preview": "node -e \"const h=require('http'),f=require('fs'),p=require('path'),t={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.webp':'image/webp'};h.createServer((q,s)=>{let x=p.join('dist',p.normalize(decodeURIComponent(q.url.split(/[?#]/)[0])));if(x.endsWith(p.sep)||!p.extname(x))x=p.join(x,'index.html');f.readFile(x,(e,d)=>{s.writeHead(e?404:200,{'content-type':(e?'text/plain':t[p.extname(x)])||'application/octet-stream'});s.end(e?'Not found':d)})}).listen(8080,'127.0.0.1',()=>console.log('http://127.0.0.1:8080/'))\""
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

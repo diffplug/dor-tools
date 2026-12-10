@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { renderSite } from './src/render.mjs';
 import { pageHtml } from './src/template.mjs';
+import { FAVICON_SVG } from './src/wrench.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { values } = parseArgs({ options: { root: { type: 'string' }, out: { type: 'string' } } });
@@ -42,6 +43,8 @@ const notFound = {
 };
 writeFileSync(path.join(out, '404.html'), pageHtml(notFound, docs[0].title.text));
 copyFileSync(path.join(here, 'src', 'style.css'), path.join(out, 'style.css'));
+copyFileSync(path.join(here, 'src', 'dor-tools.webp'), path.join(out, 'dor-tools.webp'));
+writeFileSync(path.join(out, 'favicon.svg'), FAVICON_SVG);
 
 // Mermaid loads each diagram type on demand; splitting keeps those as chunks,
 // so a page fetches only the types it draws. site.js runs on every page.
