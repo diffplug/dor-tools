@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- On Windows, `localRealpath` in `@dor-tools/scaffold/server` rejects links that switch drives or use drive-relative targets. It also rejects network shares and device paths returned by native `realpath`.
 - `localRealpath` in `@dor-tools/scaffold/server` applies a `..` in a symlink's target only after following the components before it, as the filesystem does, instead of collapsing it first: for `a -> b/..`, where `b` is itself a link, it now answers where opening `a` leads.
 - The folder Tool lists a compacted folder by the canonical path it checked to be inside its root.
 
