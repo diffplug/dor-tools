@@ -11,7 +11,8 @@ import {
   PASTE_EXHAUSTED_MESSAGE, pastedImageExtension, pastedImageName, type SizeBound, VERSION_HEADER,
 } from './image-format.js';
 import { parse, postprocess, preprocess } from 'micromark';
-import { CONTROLS, HttpError, parseJsonBody, pathSegments, SAVE_POLL_ROUTE, type SavePages } from '@dor-tools/scaffold/shared';
+import { CONTROLS, parseJsonBody } from '@dor-tools/scaffold/internal';
+import { HttpError, pathSegments, SAVE_POLL_ROUTE, type SavePages } from '@dor-tools/scaffold/shared';
 import { markdownLink } from './markdown-links.js';
 import { readRehydrateParam, REHYDRATE_PARAM } from '@dor-tools/api/osc';
 

@@ -1,4 +1,4 @@
-import { CONTROLS } from '@dor-tools/scaffold/shared';
+import { CONTROLS } from '@dor-tools/scaffold/internal';
 
 /** Formats supported by the built-in local viewer. Unknown files need a user
  * Tool association rather than being guessed to be text. */

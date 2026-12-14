@@ -1,6 +1,6 @@
 {
   "name": "@dor-tools/suite",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "The file, code, and folder Tools that Dormouse bundles: a file viewer with text, Markdown, and image editors, a source editor, and a folder view.",
   "license": "MIT",
   "repository": {
@@ -36,7 +36,7 @@
     "@lexical/link": "0.48.0",
     "@lezer/highlight": "^1.2.5",
     "@mdxeditor/editor": "4.5.0",
-    "@dor-tools/api": "workspace:*",
+    "@dor-tools/api": "workspace:^",
     "@dor-tools/scaffold": "workspace:*",
     "ignore": "7.0.17",
     "lexical": "0.48.0",

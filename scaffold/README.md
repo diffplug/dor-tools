@@ -1,10 +1,11 @@
 # @dor-tools/scaffold
 
-Helpers for building a Dor Tool on [`@dor-tools/api`](../api/README.md): the loopback server that serves a Tool's page under a capability URL, the relay that answers the host's save request through that page, and the page's view of the host's theme. MIT-licensed, depending only on `@dor-tools/api` and Node built-ins. It is at 0.x, and its API may change before 1.0.
+Helpers for building a Dor Tool on [`@dor-tools/api`](../api/README.md): the loopback server that serves a Tool's page under a capability URL, the relay that answers the host's save request through that page, and the page's view of the host's theme. MIT-licensed, depending only on `@dor-tools/api` and Node built-ins. It follows [semantic versioning](https://semver.org), except for the two entry points marked below; [CHANGELOG.md](../CHANGELOG.md) covers it and `suite`, which share one version.
 
-- `@dor-tools/scaffold/server` (Node): `startToolServer`, `announceTool`, `tellHost`, the request body readers, file and path helpers, `saveFileOperations`, and `localRealpath`.
-- `@dor-tools/scaffold/shared` (Node or a browser): `HttpError`, `responseHeaders`, `pathSegments`, `escapeHtml`, `toolAnnouncement`, and the save relay, `savePages`, with its routes and `pageId`.
-- `@dor-tools/scaffold/page` (a browser): `pageTheme` and `subscribeTheme`.
+- `@dor-tools/scaffold/server` (Node): `startToolServer`, `announceTool`, `tellHost`, the request body readers, and the file and path helpers: `openRegularFile`, `isInsideRoot`, `resolveInside`, and `localRealpath`.
+- `@dor-tools/scaffold/shared` (Node or a browser): `HttpError`, `pathSegments`, `escapeHtml`, `toolAnnouncement`, and the save relay, `savePages`, with its routes and `pageId`.
+- `@dor-tools/scaffold/page` (a browser): `pageTheme` and `subscribeTheme`. **Unstable:** [the protocol does not cover a page's theme yet](../PROTOCOL.md#not-in-10), so any release may change this entry point.
+- `@dor-tools/scaffold/internal`: what `suite` and Dormouse share with it. **Not for a Tool:** any release may change it.
 
 A complete Tool, which serves one page and announces it to the host:
 

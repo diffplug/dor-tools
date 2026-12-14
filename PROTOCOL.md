@@ -1,6 +1,6 @@
 # The Dor Tool protocol
 
-> **Status: 0.3.** This is the protocol as Dormouse implements it. It may change before 1.0. A 0.1 Tool, which writes its messages without a key, is no longer heard.
+> **Status: 1.0.** This is the protocol as Dormouse implements it. Its version is that of [`@dor-tools/api`](api/README.md), and [its changelog](api/CHANGELOG.md) lists what each version changed. A 0.1 Tool, which writes its messages without a key, is not heard.
 
 A **Dor Tool** is a command that runs in a terminal and serves a page. A **host** is a terminal that runs the command and shows its page in the same pane. [Dormouse](https://dormouse.sh) is the first host. This document is what a second host, or a Tool written without this repository's packages, needs to agree on.
 
@@ -38,6 +38,8 @@ A Tool never asks what its host supports. It sends the messages it has a use for
 | `open` with a `fragment` | hands the fragment to the run it starts for the target |
 | `dehydrate`, on the host's interrupt | hands that state to the run it starts in the Tool's place |
 
+Those duties are 1.0's. A later 1.x adds only what a Tool can do without, since an older host ignores it.
+
 A host may leave out only what a Tool cannot notice:
 
 | A Tool sends | A host may |
@@ -68,7 +70,8 @@ ESC ] 367 ; <verb> ; <json> ; <key> ESC \
 - `<json>` is one JSON object of at most 4,096 bytes, with `"v": 1`. A host ignores a message without it, one whose `v` it does not speak, and any field it does not know.
 - `<key>` is the run's [key](#the-runs-key). It holds no `;`, so a host takes it from after the last `;`, and the JSON may hold `;` in its strings.
 - The sequence ends at `ESC \`, the standard string terminator, which no terminal sounds. A host also accepts `BEL`. A Tool writes no raw control character inside it: JSON already escapes U+0000 to U+001F, and a Tool escapes U+007F to U+009F as `\u00XX` too, since one of those can end the sequence early.
-- **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.3, counts its text and not the JSON.
+- **Version 1 only grows.** New optional fields, new verbs, and new values of `open`'s [`place`](#open) may be added. A host ignores a field or verb it does not know, and reads a `place` it does not know as `"new"`. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first.
+- **A host never stops acting on version 1**, whatever it learns later, so a Tool written to this document keeps working.
 - A host ignores a malformed message whole. `serve` is the exception: a host ignores each invalid field of one and keeps the rest.
 - No other terminal uses the number. The published sequence lists of xterm, iTerm2, WezTerm, ConEmu, mintty and DomTerm, and the terminfo.dev table, were read in 2026-12; none assigns `OSC 367`, and the nearest is mintty's `OSC 440`. A terminal that is not a host ignores it, as terminals do every `OSC` they do not know.
 
@@ -146,7 +149,7 @@ What the Tool has open, in the order to show it. Written whenever the list chang
 | Field | Type | Meaning |
 | - | - | - |
 | `path` | string | an absolute local path: starting with `/`, or a drive letter followed by `:\` or `:/`; at most 2,048 bytes, with no control character (C0, DEL, C1) |
-| `place` | `"preview"`, `"self"`, or `"new"` | where it opens: the host's reusable preview pane, this Tool's own pane, or a pane other than this one, which may be one already showing the file; default `"new"` |
+| `place` | `"preview"`, `"self"`, or `"new"` | where it opens: the host's reusable preview pane, this Tool's own pane, or a pane other than this one, which may be one already showing the file; default `"new"`, as is any value the host does not know |
 | `trusted` | boolean | `true`: the user picked this exact file in the Tool's page; default `false` |
 | `fragment` | string | a place in the target, such as a link's fragment, decoded: the text after `#`; at most 2,048 bytes, with no control character |
 
@@ -296,9 +299,8 @@ sequenceDiagram
   H->>A: HTTP GET: the page, rehydrate carries the state a.md left
 ```
 
-## Not in 0.3
+## Not in 1.0
 
 - **Declaring and starting a Tool.** Each host has its own way. Dormouse reads a `dormouse.yml` and runs `dor tool <name>`; the [README](README.md) shows both. A second host may read the same file or not. Either way it gives the run its key.
-- **`serve`'s `key` field.** A field by which a running Tool changes the identity Dormouse reuses its pane under. Identity comes from how a Tool is declared, which is not in the protocol, so neither is this. It is unrelated to the run's key.
 - **Theme.** Dormouse gives a Tool's page its colors by rewriting the page as it passes through a proxy, publishing `--vscode-*` CSS variables, a body class, and a `dormouse:theme` event. None of that is protocol yet. A page should give every variable a fallback and follow `prefers-color-scheme` without one.
 - **`X-Dormouse-Preserve-CSP`.** A response header that tells Dormouse's proxy to keep the page's own Content Security Policy. It goes with the theme.

@@ -1,6 +1,6 @@
 {
   "name": "@dor-tools/scaffold",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Helpers for building a Dor Tool: the capability server, the save relay, and the page theme.",
   "license": "MIT",
   "repository": {
@@ -20,6 +20,10 @@
       "types": "./dist/shared.d.ts",
       "default": "./dist/shared.js"
     },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    },
     "./page": {
       "types": "./dist/page.d.ts",
       "default": "./dist/page.js"
@@ -37,7 +41,7 @@
     "prepack": "pnpm run build"
   },
   "dependencies": {
-    "@dor-tools/api": "workspace:*"
+    "@dor-tools/api": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "^24.13.6",
