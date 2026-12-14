@@ -14,7 +14,7 @@ function imports(name) {
 }
 
 test('declares only @dor-tools/api as a runtime dependency, and the MIT license', () => {
-  assert.deepEqual(pkg.dependencies, { '@dor-tools/api': 'workspace:*' });
+  assert.deepEqual(pkg.dependencies, { '@dor-tools/api': 'workspace:^' });
   for (const field of ['peerDependencies', 'optionalDependencies', 'bundleDependencies']) {
     assert.equal(pkg[field], undefined, field);
   }
@@ -30,9 +30,9 @@ test('its source imports only its own modules, @dor-tools/api, and Node built-in
   }
 });
 
-test('nothing reachable from the shared or page entry imports a node: module', () => {
+test('nothing reachable from the shared, internal, or page entry imports a node: module', () => {
   const reached = new Set();
-  const pending = ['shared.ts', 'page.ts'];
+  const pending = ['shared.ts', 'internal.ts', 'page.ts'];
   while (pending.length) {
     const name = pending.pop();
     if (reached.has(name)) continue;

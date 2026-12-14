@@ -2,7 +2,8 @@ import type { FileHandle } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { dehydrateSequence, filesSequence, openSequence, stateSequence, TOOL_SAVE_REQUEST, toolSaveReply } from '@dor-tools/api/osc';
-import { announceTool, contentType, isInsideRoot, localRealpath, openRegularFile, readBody, readJsonBody, reply, startToolServer, tellHost } from '@dor-tools/scaffold/server';
+import { announceTool, isInsideRoot, localRealpath, openRegularFile, readBody, readJsonBody, reply, startToolServer, tellHost } from '@dor-tools/scaffold/server';
+import { mediaType } from '@dor-tools/scaffold/internal';
 import { HOST_SAVE_ROUTE, HttpError, pathSegments, savePages } from '@dor-tools/scaffold/shared';
 import { editableImageType, fileViewerFormat, SAMPLE_KEY, viewerTitle, type FileFormat } from './file-viewer-format.js';
 import { EDITOR_CSP } from './editor-page.js';
@@ -183,7 +184,7 @@ export async function startFileViewer(input: string, { onDirty = () => {}, onOpe
         }
         const closed = new AbortController();
         res.on('close', () => closed.abort());
-        const answer = await editor?.({ method: req.method!, route, query: url.searchParams, contentType: contentType(req), body: bound => readBody(req, bound.limit, bound.message), closed: closed.signal });
+        const answer = await editor?.({ method: req.method!, route, query: url.searchParams, contentType: mediaType(req.headers['content-type'] ?? ''), body: bound => readBody(req, bound.limit, bound.message), closed: closed.signal });
         if (answer) {
           for (const [name, value] of Object.entries(answer.headers ?? {})) res.setHeader(name, value);
           reply(res, 200, answer.body, answer.type);
@@ -213,7 +214,7 @@ export async function startFileViewer(input: string, { onDirty = () => {}, onOpe
 export function tellOpen(path: string): void {
   // A path the host would refuse (a control character, a UNC root, over the
   // length limit) goes unlisted; the Tool still shows it.
-  try { tellHost(key => filesSequence([{ path }], key)); } catch { /* unlisted */ }
+  try { tellHost(key => filesSequence({ files: [{ path }] }, key)); } catch { /* unlisted */ }
 }
 
 /** The `dor __view-file <file>` entry, and `__view-code`'s: starts the viewer,

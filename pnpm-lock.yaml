@@ -201,7 +201,7 @@ importers:
   scaffold:
     dependencies:
       '@dor-tools/api':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../api
     devDependencies:
       '@types/node':
@@ -232,7 +232,7 @@ importers:
         specifier: ^6.12.4
         version: 6.13.1
       '@dor-tools/api':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../api
       '@dor-tools/scaffold':
         specifier: workspace:*

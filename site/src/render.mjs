@@ -13,6 +13,7 @@ export const PAGES = [
   { source: 'README.md', url: '/' },
   { source: 'PROTOCOL.md', url: '/protocol/', nav: 'Protocol' },
   { source: 'api/README.md', url: '/api/', nav: 'api' },
+  { source: 'api/CHANGELOG.md', url: '/api/changelog/' },
   { source: 'scaffold/README.md', url: '/scaffold/', nav: 'scaffold' },
   { source: 'suite/README.md', url: '/suite/', nav: 'suite' },
   { source: 'CHANGELOG.md', url: '/changelog/', nav: 'Changelog' },

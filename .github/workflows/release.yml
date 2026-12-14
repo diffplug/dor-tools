@@ -1,6 +1,6 @@
 name: release
 
-# Stages the three packages on npm when a commit on `main` carries a version npm
+# Stages each package on npm when a commit on `main` carries a version of it npm
 # does not have yet. Staging needs no 2FA and a staged package is not public: a
 # maintainer approves each one on npmjs.com or with `npm stage approve`, which
 # does need 2FA (RELEASING.md). This workflow never publishes, and its trusted
@@ -47,13 +47,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          versions=()
           missing=()
+          # scaffold and suite are one release line; api is its own.
+          scaffold=$(jq -r .version scaffold/package.json)
+          suite=$(jq -r .version suite/package.json)
+          if [ "$scaffold" != "$suite" ]; then
+            echo "::error::scaffold and suite must share one version, found: $scaffold $suite"
+            exit 1
+          fi
           # In dependency order: scaffold depends on api, suite on both.
           for dir in api scaffold suite; do
             name=$(jq -r .name "$dir/package.json")
             version=$(jq -r .version "$dir/package.json")
-            versions+=("$version")
             code=$(curl -s -o /dev/null -w '%{http_code}' \
               "https://registry.npmjs.org/${name/\//%2F}/$version")
             case "$code" in
@@ -62,10 +67,6 @@ jobs:
               *) echo "::error::npm answered HTTP $code for $name@$version"; exit 1 ;;
             esac
           done
-          if [ "$(printf '%s\n' "${versions[@]}" | sort -u | wc -l)" -ne 1 ]; then
-            echo "::error::The packages must share one version, found: ${versions[*]}"
-            exit 1
-          fi
           echo "stage=${missing[*]:-}" >> "$GITHUB_OUTPUT"
 
   stage:
@@ -112,8 +113,8 @@ jobs:
       # What is staged passed the tests on this runner, in this job.
       - run: pnpm test
 
-      # pnpm packs, because it writes each `workspace:*` dependency as the
-      # version it names; npm then stages that archive unchanged.
+      # pnpm packs, because it writes each `workspace:` dependency as the
+      # version or range it names; npm then stages that archive unchanged.
       - name: Pack and stage the packages
         shell: bash
         env:

@@ -50,7 +50,7 @@ for (const [kind, name, make] of [
       child.kill('SIGINT');
       assert.deepEqual(await Promise.race([exited, delay(5_000, 'still running', { ref: false })]), [0, null]);
       const files = /\x1b\]367;(files;[^\x1b]*)\x1b\\/.exec(unkeyed(output()))?.[1];
-      assert.deepEqual(parseToolFiles(files ?? ''), [{ path: kind === 'folder' ? target + sep : target }]);
+      assert.deepEqual(parseToolFiles(files ?? ''), { files: [{ path: kind === 'folder' ? target + sep : target }] });
     } finally { child.kill(); }
   });
 }

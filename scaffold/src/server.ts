@@ -8,7 +8,6 @@ import { TOOL_KEY_ENV, validToolKey } from '@dor-tools/api/osc';
 import { allowsToolRequest } from './loopback-guard.js';
 import { HttpError, mediaType, parseJsonBody, responseHeaders, toolAnnouncement } from './http.js';
 
-export { saveFileOperations, type SaveFileOperations } from './atomic-save.js';
 export { localRealpath, NonLocalPathError } from './local-path.js';
 
 const TEXT = 'text/plain; charset=utf-8';
@@ -21,10 +20,7 @@ export function reply(res: ServerResponse, status: number, body: string | Uint8A
 
 /** A POST's JSON body, as `parseJsonBody` reads it through `readBody`. */
 export const readJsonBody = (req: IncomingMessage, limit: number): Promise<unknown> =>
-  parseJsonBody(contentType(req), limit, bound => readBody(req, bound));
-
-/** A request's media type, as `mediaType` gives it. */
-export const contentType = (req: IncomingMessage) => mediaType(req.headers['content-type'] ?? '');
+  parseJsonBody(mediaType(req.headers['content-type'] ?? ''), limit, bound => readBody(req, bound));
 
 /** A request body; 413 with `tooLarge` past `limit` bytes, as `readJsonBody`. */
 export async function readBody(req: IncomingMessage, limit: number, tooLarge = ''): Promise<Buffer> {
