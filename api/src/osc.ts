@@ -185,6 +185,31 @@ export function validToolOpenPath(value: unknown): value is string {
     && (value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value)) && !CONTROLS.test(value);
 }
 
+/** One file or folder a Tool has open. */
+export interface ToolFile {
+  /** An absolute local path; a folder's ends with a separator. */
+  path: string;
+  /** Its part among the others, such as `before` and `after` in a comparison. */
+  label?: string;
+}
+
+const FILE_LABEL_LIMIT = 200;
+
+function validToolFile(value: unknown): value is ToolFile {
+  return isRecord(value) && validToolOpenPath(value.path)
+    && (value.label === undefined || (typeof value.label === 'string' && value.label.trim() !== ''
+      && withinBytes(value.label, FILE_LABEL_LIMIT) && !CONTROLS.test(value.label)));
+}
+
+/** Parse a `files` list; `content` is everything after `367;`. Empty when the
+ * Tool has nothing open. One bad entry refuses the whole, so a host never
+ * shows half of a comparison. */
+export function parseToolFiles(content: string): ToolFile[] | null {
+  const record = parseToolPayload(content, 'files');
+  if (!record || record.v !== 1 || !Array.isArray(record.files) || !record.files.every(validToolFile)) return null;
+  return record.files.map(({ path, label }) => ({ path, ...label !== undefined && { label } }));
+}
+
 /** Parse an `open` request; `content` is everything after `367;`. An absent
  * `place` is `new`, an absent `trusted` false; any other value refuses the whole. */
 export function parseToolOpen(content: string): ToolOpen | null {
@@ -246,6 +271,14 @@ export function openSequence({ path, place, trusted, fragment }: Pick<ToolOpen, 
   if (!validOpenFields(place, trusted, fragment)) throw new TypeError('invalid open place, trusted, or fragment');
   // JSON drops the undefined fields.
   return sequence('open', { v: 1, path, place, trusted, fragment }, key);
+}
+
+/** The `files` list a Tool writes whenever what it has open changes, each one
+ * replacing the last. Throws on a value the host would ignore. */
+export function filesSequence(files: readonly ToolFile[], key: string): string {
+  const bad = files.find(file => !validToolFile(file));
+  if (bad !== undefined) throw new RangeError(`not a labeled absolute path: ${JSON.stringify(bad)}`);
+  return sequence('files', { v: 1, files: files.map(({ path, label }) => ({ label, path })) }, key);
 }
 
 export interface ToolDehydrate {

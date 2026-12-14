@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { dehydrateSequence, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment } from '../dist/osc.js';
+import { dehydrateSequence, filesSequence, parseToolFiles, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment } from '../dist/osc.js';
 
 const serve = payload => `serve;${JSON.stringify({ v: 1, ...payload })}`;
 /** A run's key. */
@@ -101,6 +101,28 @@ test('the encoders write what the parsers read', () => {
     }
   }
   assert.deepEqual(parseToolOpen(content(openSequence({ path: 'C:\\repo\\a.md' }, K))), { path: 'C:\\repo\\a.md', place: 'new', trusted: false });
+});
+
+test('files carries labeled absolute paths in order, and an empty list', () => {
+  for (const files of [[], [{ path: '/repo/a;b.md' }], [{ path: 'C:\\repo\\' }], [{ label: 'before', path: '/a' }, { label: '後', path: '/a' }]]) {
+    assert.deepEqual(parseToolFiles(content(filesSequence(files, K))), files);
+  }
+  // Only the known fields cross, in either direction.
+  assert.deepEqual(parseToolFiles('files;{"v":1,"files":[{"path":"/a","extra":1}]}'), [{ path: '/a' }]);
+  assert.doesNotMatch(filesSequence([{ path: '/a', extra: 1 }], K), /extra/);
+});
+
+test('one bad files entry refuses the whole, in the parser and the encoder', () => {
+  for (const bad of [{}, null, '/b', { path: 'b' }, { path: 'file:///b' }, { path: '/b\n' }, { path: '/b', label: '' }, { path: '/b', label: ' ' },
+    { path: '/b', label: null }, { path: '/b', label: 'x\u009b' }, { path: '/b', label: '後'.repeat(67) }]) {
+    const files = [{ path: '/a' }, bad];
+    assert.equal(parseToolFiles(`files;${JSON.stringify({ v: 1, files })}`), null, JSON.stringify(bad));
+    assert.throws(() => filesSequence(files, K), RangeError, JSON.stringify(bad));
+  }
+  for (const payload of [{ files: [] }, { v: 2, files: [] }, { v: 1 }, { v: 1, files: { path: '/a' } }]) {
+    assert.equal(parseToolFiles(`files;${JSON.stringify(payload)}`), null, JSON.stringify(payload));
+  }
+  assert.throws(() => filesSequence(Array.from({ length: 400 }, () => ({ path: '/aaaa' })), K), RangeError);
 });
 
 test('parseToolOpen reads only a v1 absolute local path', () => {

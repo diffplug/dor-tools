@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, test } from 'node:test';
-import { parseToolAnnounce } from '@dor-tools/api/osc';
+import { parseToolAnnounce, parseToolFiles } from '@dor-tools/api/osc';
 import { HOST_ENV, TERMINAL_TO_STDOUT, unkeyed } from './run-key.mjs';
 
 // `dist/main.js`, which the package's `dormouse.yml` runs as a user Tool.
@@ -38,7 +38,7 @@ for (const [kind, name, make] of [
   ['code', 'page.html', path => writeFile(path, '<p>hi</p>\n')],
   ['folder', 'docs', path => mkdir(path)],
 ]) {
-  test(`${kind} titles and announces its viewer, serves it, and exits on SIGINT`, { timeout: 20_000 }, async () => {
+  test(`${kind} titles and announces its viewer, serves it, lists what it has open, and exits on SIGINT`, { timeout: 20_000 }, async () => {
     const target = join(base, name);
     await make(target);
     const { child, exited, serve, output } = await announce([kind, target]);
@@ -49,9 +49,23 @@ for (const [kind, name, make] of [
       if (process.platform === 'win32') return;
       child.kill('SIGINT');
       assert.deepEqual(await Promise.race([exited, delay(5_000, 'still running', { ref: false })]), [0, null]);
+      const files = /\x1b\]367;(files;[^\x1b]*)\x1b\\/.exec(unkeyed(output()))?.[1];
+      assert.deepEqual(parseToolFiles(files ?? ''), [{ path: kind === 'folder' ? target + sep : target }]);
     } finally { child.kill(); }
   });
 }
+
+test('a path the host would refuse goes unlisted, and its viewer still serves', { timeout: 20_000, skip: process.platform === 'win32' ? 'no control character in a Windows name' : false }, async () => {
+  const target = join(base, 'a\nb.txt');
+  await writeFile(target, 'text\n');
+  const { child, exited, serve, output } = await announce(['file', target]);
+  try {
+    assert.equal((await fetch(`http://127.0.0.1:${serve.port}${serve.path}`)).status, 200);
+    child.kill('SIGINT');
+    assert.deepEqual(await exited, [0, null]);
+    assert.doesNotMatch(output(), /\]367;files;/);
+  } finally { child.kill(); }
+});
 
 test('wrong arguments print a usage line and exit non-zero', () => {
   for (const args of [[], ['file'], ['viewer', base], ['folder', base, 'extra']]) {

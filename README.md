@@ -108,7 +108,7 @@ The scaffold's `announceTool` and `tellHost` write them for you, encoded by [`@d
 
 `dor skill tools` prints the full guide, with every sequence and the loop for changing a running Tool. It is written for a coding agent.
 
-[`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages. It is a draft for 0.2.
+[`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages. It is a draft for 0.3.
 
 ## Packages
 

@@ -5,6 +5,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import ignore from 'ignore';
 import { dehydrateSequence, openSequence, readRehydrateParam, REHYDRATE_PARAM, validToolOpenPath } from '@dor-tools/api/osc';
 import { byDisplayOrder, FOLDER_BODY_LIMIT, FOLDER_CSP, folderViewerPage } from './folder-viewer-page.js';
+import { tellOpen } from './file-viewer.js';
 import { viewerAsset } from './viewer-assets.js';
 import { readUpTo } from './editable-file.js';
 import { announceTool, isInsideRoot, localRealpath, openRegularFile, readJsonBody, reply, resolveInside, startToolServer, tellHost } from '@dor-tools/scaffold/server';
@@ -256,6 +257,7 @@ export async function runFolderViewer(dir: string): Promise<void> {
       return view ? folderDehydrateSequence(view, key) : dehydrateSequence(undefined, key);
     },
   });
+  tellOpen(viewer.root.endsWith(sep) ? viewer.root : viewer.root + sep);
 }
 
 /** Tells the host each open as an OSC 367 `open`, through `tell`. A path the
