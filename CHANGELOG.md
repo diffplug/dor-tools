@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-14
+
 ### Added
 
 - The protocol gains a `files` message: a Tool lists the files and folders it has open, each with an optional label such as `before` and `after`, and a host can offer to copy their paths or show them. The document is 0.3; a 0.2 host ignores the message.
