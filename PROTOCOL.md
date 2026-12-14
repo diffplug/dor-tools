@@ -1,6 +1,6 @@
 # The Dor Tool protocol
 
-> **Status: 0.2.** This is the protocol as Dormouse implements it. It may change before 1.0. A 0.1 Tool, which writes its messages without a key, is no longer heard.
+> **Status: 0.3.** This is the protocol as Dormouse implements it. It may change before 1.0. A 0.1 Tool, which writes its messages without a key, is no longer heard.
 
 A **Dor Tool** is a command that runs in a terminal and serves a page. A **host** is a terminal that runs the command and shows its page in the same pane. [Dormouse](https://dormouse.sh) is the first host. This document is what a second host, or a Tool written without this repository's packages, needs to agree on.
 
@@ -43,6 +43,7 @@ A host may leave out only what a Tool cannot notice:
 | A Tool sends | A host may |
 | - | - |
 | `dehydrate: true` | stop the Tool while it is out of sight and start it again later with its state; a host that never does has left nothing out |
+| `files` | show the user what the Tool has open, with actions such as copying a path; a host that shows nothing has left nothing out |
 | `open` with `place: "preview"` | reuse one preview pane; a host without one opens the file as any other |
 
 ## The run's key
@@ -63,11 +64,11 @@ A Tool writes a message to its terminal as one escape sequence. The spaces here 
 ESC ] 367 ; <verb> ; <json> ; <key> ESC \
 ```
 
-- `<verb>` is `serve`, `state`, `open`, or `dehydrate`.
+- `<verb>` is `serve`, `state`, `files`, `open`, or `dehydrate`.
 - `<json>` is one JSON object of at most 4,096 bytes, with `"v": 1`. A host ignores a message without it, one whose `v` it does not speak, and any field it does not know.
 - `<key>` is the run's [key](#the-runs-key). It holds no `;`, so a host takes it from after the last `;`, and the JSON may hold `;` in its strings.
 - The sequence ends at `ESC \`, the standard string terminator, which no terminal sounds. A host also accepts `BEL`. A Tool writes no raw control character inside it: JSON already escapes U+0000 to U+001F, and a Tool escapes U+007F to U+009F as `\u00XX` too, since one of those can end the sequence early.
-- **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.2, counts its text and not the JSON.
+- **Version 1 only grows.** New optional fields and new verbs may be added, and a host ignores the ones it does not know. A message a version 1 host would misread carries `"v": 2`, and a Tool that sends one sends the version 1 form first. This document's own number, 0.3, counts its text and not the JSON.
 - A host ignores a malformed message whole. `serve` is the exception: a host ignores each invalid field of one and keeps the rest.
 - No other terminal uses the number. The published sequence lists of xterm, iTerm2, WezTerm, ConEmu, mintty and DomTerm, and the terminfo.dev table, were read in 2026-12; none assigns `OSC 367`, and the nearest is mintty's `OSC 440`. A terminal that is not a host ignores it, as terminals do every `OSC` they do not know.
 
@@ -114,6 +115,26 @@ Written once the Tool's server is listening, and again whenever a field changes.
 ```
 
 Written whenever the Tool's unsaved state changes. A host starts each run not knowing, and takes the latest report. A report is never a save and never permission to stop the Tool.
+
+### `files`
+
+```json
+{"v": 1, "files": [{"path": "/abs/notes/todo.md"}]}
+{"v": 1, "files": [{"label": "before", "path": "/abs/a.json"}, {"label": "after", "path": "/abs/b.json"}]}
+```
+
+What the Tool has open, in the order to show it. Written whenever the list changes.
+
+| Field | Type | Meaning |
+| - | - | - |
+| `files` | array | every file and folder the Tool has open; empty when it has none |
+| `files[].path` | string | an absolute local path, by the rule of [`open`](#open)'s `path`; a folder's ends with a separator, `/` or `\` |
+| `files[].label` | string | its part among the others, such as `before` and `after` in a comparison; at most 200 bytes, not blank, with no control character |
+
+- **Each `files` replaces the one before it.** A host starts each run with an empty list. One invalid entry makes the whole message malformed, so a host never shows half of a comparison.
+- **The list is for the user to see and act on**, such as copying a path or showing a file in the system's file manager. It opens nothing by itself, and a host never reads it as the Tool's identity or as a grant to reach a file.
+- A host does not expect a path to exist: a file can be deleted while a Tool shows it.
+- A Tool whose list does not fit one message sends the entries that matter most.
 
 ### `open`
 
@@ -275,7 +296,7 @@ sequenceDiagram
   H->>A: HTTP GET: the page, rehydrate carries the state a.md left
 ```
 
-## Not in 0.2
+## Not in 0.3
 
 - **Declaring and starting a Tool.** Each host has its own way. Dormouse reads a `dormouse.yml` and runs `dor tool <name>`; the [README](README.md) shows both. A second host may read the same file or not. Either way it gives the run its key.
 - **`serve`'s `key` field.** A field by which a running Tool changes the identity Dormouse reuses its pane under. Identity comes from how a Tool is declared, which is not in the protocol, so neither is this. It is unrelated to the run's key.
