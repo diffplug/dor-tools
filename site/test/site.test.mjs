@@ -89,6 +89,22 @@ test('links between the Markdown files become site links, others GitHub links', 
   assert.match(read('/protocol/'), /<a href="#restoring-state"><code>rehydrate<\/code><\/a>/);
 });
 
+test('every directory entry gives its facts, newest first', () => {
+  const markdown = readFileSync(path.join(repo, 'DIRECTORY.md'), 'utf8').replace(/\r\n/g, '\n');
+  const entries = markdown.match(/^## Tools\n([\s\S]*?)^## /m)[1].split(/^### /m).slice(1);
+  assert.ok(entries.length > 0);
+  let newer = '9999-12-31';
+  for (const entry of entries) {
+    const [heading, , facts] = entry.split('\n');
+    assert.match(heading, /^\[[^\]]+\]\(https:\/\/\S+\)(?: - \S.*)?$/, `"${heading}" links the Tool's name`);
+    const form = /^Added (\d{4}-\d{2}-\d{2}) · By \[[^\]]+\]\(https:\/\/\S+\) · (?:\[Source\]\(https:\/\/\S+\) · \S.*|Closed source)$/;
+    assert.match(facts, form, `${heading}: the line under the name follows the form in "Add your Tool"`);
+    const [, added] = facts.match(form);
+    assert.ok(added <= newer, `${heading}: added ${added}, so it goes below the entries added after it`);
+    newer = added;
+  }
+});
+
 test('the protocol page carries every Mermaid diagram, as its source', () => {
   const markdown = readFileSync(path.join(repo, 'PROTOCOL.md'), 'utf8');
   const sources = [...markdown.matchAll(/^```mermaid\n([\s\S]*?)^```$/gm)].map((m) => m[1]);

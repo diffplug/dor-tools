@@ -11,6 +11,7 @@ export const REPO = 'https://github.com/diffplug/dor-tools';
 /** Each published page: its source, relative to the repository root, and its URL. */
 export const PAGES = [
   { source: 'README.md', url: '/' },
+  { source: 'DIRECTORY.md', url: '/directory/', nav: 'Directory' },
   { source: 'PROTOCOL.md', url: '/protocol/', nav: 'Protocol' },
   { source: 'api/README.md', url: '/api/', nav: 'api' },
   { source: 'scaffold/README.md', url: '/scaffold/', nav: 'scaffold' },
