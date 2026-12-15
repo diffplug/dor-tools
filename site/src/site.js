@@ -44,3 +44,33 @@ async function copy(text, returnFocus) {
   returnFocus.focus({ preventScroll: true });
   return copied;
 }
+
+// The Packages menu: a click outside it or Escape closes it, as a menu does.
+document.addEventListener('click', (event) => {
+  for (const menu of document.querySelectorAll('details.menu[open]')) {
+    if (!menu.contains(event.target)) menu.open = false;
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const menu = document.querySelector('details.menu[open]');
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector('summary').focus();
+});
+document.addEventListener('focusout', (event) => {
+  const menu = event.target instanceof Element && event.target.closest('details.menu[open]');
+  if (menu && event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+});
+// An open menu stays inside the window.
+for (const menu of document.querySelectorAll('details.menu')) {
+  menu.addEventListener('toggle', () => {
+    const list = menu.querySelector('ul');
+    list.style.translate = '';
+    if (!menu.open) return;
+    const { left, right } = list.getBoundingClientRect();
+    const margin = 8;
+    const over = right - (document.documentElement.clientWidth - margin);
+    if (over > 0) list.style.translate = `${-Math.min(over, left - margin)}px 0`;
+  });
+}

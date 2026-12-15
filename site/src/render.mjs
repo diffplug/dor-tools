@@ -11,13 +11,13 @@ export const REPO = 'https://github.com/diffplug/dor-tools';
 /** Each published page: its source, relative to the repository root, and its URL. */
 export const PAGES = [
   { source: 'README.md', url: '/' },
-  { source: 'SHOWCASE.md', url: '/showcase/', nav: 'Showcase' },
-  { source: 'PROTOCOL.md', url: '/protocol/', nav: 'Protocol' },
-  { source: 'api/README.md', url: '/api/', nav: 'api' },
+  { source: 'SHOWCASE.md', url: '/showcase/' },
+  { source: 'PROTOCOL.md', url: '/protocol/' },
+  { source: 'api/README.md', url: '/api/' },
   { source: 'api/CHANGELOG.md', url: '/api/changelog/' },
-  { source: 'scaffold/README.md', url: '/scaffold/', nav: 'scaffold' },
-  { source: 'suite/README.md', url: '/suite/', nav: 'suite' },
-  { source: 'CHANGELOG.md', url: '/changelog/', nav: 'Changelog' },
+  { source: 'scaffold/README.md', url: '/scaffold/' },
+  { source: 'suite/README.md', url: '/suite/' },
+  { source: 'CHANGELOG.md', url: '/changelog/' },
 ];
 
 // A page this long gets a table of contents.
