@@ -112,7 +112,7 @@ The scaffold's `announceTool` and `tellHost` write them for you, encoded by [`@d
 
 ## 4. Show it off
 
-The [Tool directory](DIRECTORY.md) lists Tools people have made. [Add yours](DIRECTORY.md#add-your-tool) with a pull request.
+The [Tool showcase](SHOWCASE.md) lists Tools people have made. [Add yours](SHOWCASE.md#add-your-tool) with a pull request.
 
 ## Packages
 

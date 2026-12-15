@@ -1,4 +1,4 @@
-# Tool directory
+# Tool showcase
 
 Dor Tools that people have made, newest first. [Add yours](#add-your-tool) with a pull request.
 
@@ -22,7 +22,7 @@ A review dashboard for every change you have in progress, across your local chec
 
 **Needs:** Node.js 24, Bun, and the GitHub CLI, signed in.
 
-### [dor-blyg](https://github.com/diffplug/dor-blyg)
+### [dor-blyg](https://github.com/diffplug/dor-blyg) - mobile and desktop reader and editor for your blyg
 
 Added 2026-12-14 · By [DiffPlug](https://github.com/diffplug) · [Source](https://github.com/diffplug/dor-blyg) · MIT
 
@@ -32,7 +32,7 @@ Read and write a [blyg](https://blygger.org) from a phone or a desktop. Select t
 
 ## Add your Tool
 
-[Edit this file on GitHub](https://github.com/diffplug/dor-tools/edit/main/DIRECTORY.md), which forks the repository for you, and open a pull request. Put your entry at the top under [Tools](#tools), in this form:
+[Edit this file on GitHub](https://github.com/diffplug/dor-tools/edit/main/SHOWCASE.md), which forks the repository for you, and open a pull request. Put your entry at the top under [Tools](#tools), in this form:
 
 ```md
 ### [Your Tool](https://example.com) - what it is, in a few words
@@ -49,6 +49,6 @@ What it does, in a sentence or two.
 - Give the license by its [SPDX identifier](https://spdx.org/licenses/). If the source is not public, write `Closed source` in place of the source link and the license.
 - Say what someone can do with it, rather than how it is built.
 - Leave out **Needs** if it runs anywhere Dormouse does, with nothing else to install.
-- Use text and links only. [dor.tools/directory](https://dor.tools/directory/) is built from this file and cannot show images.
+- Use text and links only. [dor.tools/showcase](https://dor.tools/showcase/) is built from this file and cannot show images.
 
 If you have not written one yet, start with [Write your own](README.md#3-write-your-own).

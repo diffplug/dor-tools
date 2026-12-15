@@ -89,8 +89,8 @@ test('links between the Markdown files become site links, others GitHub links', 
   assert.match(read('/protocol/'), /<a href="#restoring-state"><code>rehydrate<\/code><\/a>/);
 });
 
-test('every directory entry gives its facts, newest first', () => {
-  const markdown = readFileSync(path.join(repo, 'DIRECTORY.md'), 'utf8').replace(/\r\n/g, '\n');
+test('every showcase entry gives its facts, newest first', () => {
+  const markdown = readFileSync(path.join(repo, 'SHOWCASE.md'), 'utf8').replace(/\r\n/g, '\n');
   const entries = markdown.match(/^## Tools\n([\s\S]*?)^## /m)[1].split(/^### /m).slice(1);
   assert.ok(entries.length > 0);
   let newer = '9999-12-31';
