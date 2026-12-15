@@ -110,6 +110,10 @@ The scaffold's `announceTool` and `tellHost` write them for you, encoded by [`@d
 
 [`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages.
 
+## 4. Show it off
+
+The [Tool showcase](SHOWCASE.md) lists Tools people have made. [Add yours](SHOWCASE.md#add-your-tool) with a pull request.
+
 ## Packages
 
 | Package | Folder | What it is |
