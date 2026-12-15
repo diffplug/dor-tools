@@ -16,7 +16,7 @@ const STYLE = `
 :root{color-scheme:light dark}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;display:flex;flex-direction:column;background:var(--vscode-sideBar-background,Canvas);color:var(--vscode-sideBar-foreground,CanvasText);font:var(--vscode-font-size,13px)/1.4 var(--vscode-font-family,system-ui,sans-serif)}
+body{margin:0;display:flex;flex-direction:column;background:var(--vscode-editor-background,Canvas);color:var(--vscode-editor-foreground,CanvasText);font:var(--vscode-font-size,13px)/1.4 var(--vscode-font-family,system-ui,sans-serif)}
 header{display:flex;align-items:center;gap:2px;min-height:32px;padding:3px 8px;box-shadow:inset 0 -1px color-mix(in srgb,currentColor 10%,transparent)}
 #root{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 button{font:inherit;margin:0;border:0;border-radius:3px;padding:4px 6px;background:transparent;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
