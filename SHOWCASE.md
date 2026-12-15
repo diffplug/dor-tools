@@ -6,7 +6,9 @@ A Tool is a command that runs on your machine. Being listed here is not a review
 
 ## Tools
 
-### [Selfie](https://selfie.dev/) - distributed storybook snapshot testing and diffs, local or remote
+### [Selfie](https://selfie.dev/)
+
+*Storybook snapshots and diffs, local or remote*
 
 Added 2026-12-14 · By [DiffPlug](https://github.com/diffplug) · [Source](https://github.com/diffplug/selfie) · FSL-1.1-MIT
 
@@ -14,7 +16,9 @@ Distributed Storybook testing, for $0 per snapshot. Your agent renders its own s
 
 **Needs:** a project with a Storybook, Node.js 24.7, and Docker.
 
-### [priδm](https://github.com/diffplug/pridm) - a prism for diffs
+### [priδm](https://github.com/diffplug/pridm)
+
+*A prism for diffs*
 
 Added 2026-12-14 · By [DiffPlug](https://github.com/diffplug) · [Source](https://github.com/diffplug/pridm) · MIT
 
@@ -22,7 +26,9 @@ A review dashboard for every change you have in progress, across your local chec
 
 **Needs:** Node.js 24, Bun, and the GitHub CLI, signed in.
 
-### [dor-blyg](https://github.com/diffplug/dor-blyg) - mobile and desktop reader and editor for your blyg
+### [dor-blyg](https://github.com/diffplug/dor-blyg)
+
+*Mobile and desktop reader and editor for your blyg*
 
 Added 2026-12-14 · By [DiffPlug](https://github.com/diffplug) · [Source](https://github.com/diffplug/dor-blyg) · MIT
 
@@ -35,7 +41,9 @@ Read and write a [blyg](https://blygger.org) from a phone or a desktop. Select t
 [Edit this file on GitHub](https://github.com/diffplug/dor-tools/edit/main/SHOWCASE.md), which forks the repository for you, and open a pull request. Put your entry at the top under [Tools](#tools), in this form:
 
 ```md
-### [Your Tool](https://example.com) - what it is, in a few words
+### [Your Tool](https://example.com)
+
+*What it is, in a few words*
 
 Added 2026-12-31 · By [you](https://github.com/you) · [Source](https://github.com/you/your-tool) · MIT
 

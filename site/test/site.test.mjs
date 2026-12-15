@@ -95,8 +95,9 @@ test('every showcase entry gives its facts, newest first', () => {
   assert.ok(entries.length > 0);
   let newer = '9999-12-31';
   for (const entry of entries) {
-    const [heading, , facts] = entry.split('\n');
-    assert.match(heading, /^\[[^\]]+\]\(https:\/\/\S+\)(?: - \S.*)?$/, `"${heading}" links the Tool's name`);
+    const [heading, , tagline, , facts] = entry.split('\n');
+    assert.match(heading, /^\[[^\]]+\]\(https:\/\/\S+\)$/, `"${heading}" is the Tool's name, linked`);
+    assert.match(tagline, /^\*[^*\s][^*]*\*$/, `${heading}: an italic tagline follows the name`);
     const form = /^Added (\d{4}-\d{2}-\d{2}) · By \[[^\]]+\]\(https:\/\/\S+\) · (?:\[Source\]\(https:\/\/\S+\) · \S.*|Closed source)$/;
     assert.match(facts, form, `${heading}: the line under the name follows the form in "Add your Tool"`);
     const [, added] = facts.match(form);
