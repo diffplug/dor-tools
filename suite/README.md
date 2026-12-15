@@ -2,6 +2,8 @@
 
 Dormouse's built-in Tools: `builtin:file` (the local-file viewer with its text, Markdown, and image editors), `builtin:code` (the source editor), and `builtin:folder`. Dormouse bundles them. This folder's `dormouse.yml` also declares them as `file`, `code`, and `folder`, so a copy you change runs from here as your own Tools. The bundled ones stay the default, and stay reachable as `builtin:file`, `builtin:code`, and `builtin:folder`.
 
+Its version, which [`scaffold`](../scaffold/README.md) shares, counts changes to the three Tools and to what `dormouse.yml` declares. Its JavaScript entry points are for Dormouse, and any release may change them. [CHANGELOG.md](../CHANGELOG.md) lists what changed.
+
 ## Build
 
 From the root of this repository:

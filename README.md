@@ -108,7 +108,7 @@ The scaffold's `announceTool` and `tellHost` write them for you, encoded by [`@d
 
 `dor skill tools` prints the full guide, with every sequence and the loop for changing a running Tool. It is written for a coding agent.
 
-[`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages. It is a draft for 0.2.
+[`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages.
 
 ## 4. Show it off
 
@@ -122,7 +122,7 @@ The [Tool directory](DIRECTORY.md) lists Tools people have made. [Add yours](DIR
 | [`@dor-tools/scaffold`](https://www.npmjs.com/package/@dor-tools/scaffold) | [`scaffold/`](scaffold/README.md) | Helpers for building a Tool on `api`: the loopback server under a capability URL, the save relay, the page's theme. Depends only on `api`. |
 | [`@dor-tools/suite`](https://www.npmjs.com/package/@dor-tools/suite) | [`suite/`](suite/README.md) | The file, code, and folder Tools that Dormouse bundles as `builtin:file`, `builtin:code`, and `builtin:folder`, built on `scaffold`. |
 
-Each builds on the one above it, and each is published to npm under `@dor-tools`. They are at 0.x: the protocol and the APIs may change before 1.0.
+Each builds on the one above it, and each is published to npm under `@dor-tools`. They follow [semantic versioning](https://semver.org). `api` carries the protocol's version and has [its own changelog](api/CHANGELOG.md); `scaffold` and `suite` share a version and [a changelog](CHANGELOG.md).
 
 An MIT-licensed reference host is on the way.
 

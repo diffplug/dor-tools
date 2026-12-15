@@ -22,8 +22,6 @@ export const TOOL_PAYLOAD_LIMIT = 4096;
 const FIELD_LIMIT = 2048;
 // Display text, bounded in characters for what the host shows; every wire limit counts bytes.
 const NAME_LIMIT = 200;
-const KEY_ELEMENT_LIMIT = 512;
-const KEY_ELEMENTS_LIMIT = 8;
 
 const encoder = new TextEncoder();
 /** Whether `value` fits `limit` UTF-8 bytes; one past `limit` UTF-16 units
@@ -61,10 +59,6 @@ export type ToolAnnounce = {
   save?: string;
   /** Reserved announced-name title candidate; currently retained but inert. */
   name: string | null;
-  /** Re-key request. Never dedupes — a runtime re-key only re-labels its own
-   *  Surface, because a late collision between two Surfaces that both hold work
-   *  cannot be resolved by killing either. */
-  key: string[] | null;
   /** The run is safe to stop: its args alone restart it correctly, and on
    *  the graceful-stop signal it may emit a `dehydrate` payload for fidelity
    *  (`docs/specs/dor-tool.md` -> Reaping). */
@@ -78,17 +72,6 @@ function sanitize(value: unknown, limit: number): string | null {
 function readPort(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isInteger(value)) return null;
   return value >= 1 && value <= 65535 ? value : null;
-}
-
-function readKey(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length === 0 || value.length > KEY_ELEMENTS_LIMIT) return null;
-  const elements: string[] = [];
-  for (const element of value) {
-    const cleaned = sanitize(element, KEY_ELEMENT_LIMIT);
-    if (cleaned === null) return null;
-    elements.push(cleaned);
-  }
-  return elements;
 }
 
 /**
@@ -117,13 +100,12 @@ export function parseToolAnnounce(content: string): ToolAnnounce | null {
     ...(validToolServePath(record.path) ? { path: record.path } : {}),
     ...(validToolServePath(record.save) ? { save: record.save } : {}),
     name: sanitize(record.name, NAME_LIMIT),
-    key: readKey(record.key),
     dehydrate: record.dehydrate === true,
   };
   // An announcement that says nothing actionable is not an announcement. A
   // stated `dehydrate`, either value, is actionable alone: a terminal-only
   // Tool has no port, and `false` is how it withdraws.
-  if (announce.port === null && announce.name === null && announce.key === null && typeof record.dehydrate !== 'boolean') return null;
+  if (announce.port === null && typeof record.dehydrate !== 'boolean') return null;
   return announce;
 }
 
@@ -147,7 +129,8 @@ export function parseToolState(content: string): ToolState | null {
 
 /** Where an `open` shows its target: `preview`, the host's reusable preview
  *  pane; `self`, the sending Tool's own pane, the Tool interrupted and
- *  replaced; `new`, another pane (one already showing the target included). */
+ *  replaced; `new`, another pane (one already showing the target included).
+ *  Protocol 1.x may add one, which a host that does not know it reads as `new`. */
 const TOOL_OPEN_PLACEMENTS = ['preview', 'self', 'new'] as const;
 export type ToolOpenPlacement = typeof TOOL_OPEN_PLACEMENTS[number];
 
@@ -171,10 +154,13 @@ export function validToolFragment(value: unknown): value is string {
   return typeof value === 'string' && withinBytes(value, FIELD_LIMIT) && !CONTROLS.test(value);
 }
 
-/** Each optional `open` field is absent or valid. */
-function validOpenFields(place: unknown, trusted: unknown, fragment: unknown): boolean {
-  return (place === undefined || TOOL_OPEN_PLACEMENTS.includes(place as ToolOpenPlacement))
-    && (trusted === undefined || typeof trusted === 'boolean')
+function knownPlacement(value: unknown): value is ToolOpenPlacement {
+  return TOOL_OPEN_PLACEMENTS.includes(value as ToolOpenPlacement);
+}
+
+/** Each is absent or valid. */
+function validOpenFields(trusted: unknown, fragment: unknown): boolean {
+  return (trusted === undefined || typeof trusted === 'boolean')
     && (fragment === undefined || validToolFragment(fragment));
 }
 
@@ -185,13 +171,42 @@ export function validToolOpenPath(value: unknown): value is string {
     && (value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value)) && !CONTROLS.test(value);
 }
 
+/** One file or folder a Tool has open. */
+export interface ToolFile {
+  /** An absolute local path; a folder's ends with a separator. */
+  path: string;
+  /** Its part among the others, such as `before` and `after` in a comparison. */
+  label?: string;
+}
+
+const FILE_LABEL_LIMIT = 200;
+
+function validToolFile(value: unknown): value is ToolFile {
+  return isRecord(value) && validToolOpenPath(value.path)
+    && (value.label === undefined || (typeof value.label === 'string' && value.label.trim() !== ''
+      && withinBytes(value.label, FILE_LABEL_LIMIT) && !CONTROLS.test(value.label)));
+}
+
+/** What a Tool has open. */
+export interface ToolFiles { files: readonly ToolFile[] }
+
+/** Parse a `files` list; `content` is everything after `367;`. Empty when the
+ * Tool has nothing open. One bad entry refuses the whole, so a host never
+ * shows half of a comparison. */
+export function parseToolFiles(content: string): ToolFiles | null {
+  const record = parseToolPayload(content, 'files');
+  if (!record || record.v !== 1 || !Array.isArray(record.files) || !record.files.every(validToolFile)) return null;
+  return { files: record.files.map(({ path, label }) => ({ path, ...label !== undefined && { label } })) };
+}
+
 /** Parse an `open` request; `content` is everything after `367;`. An absent
- * `place` is `new`, an absent `trusted` false; any other value refuses the whole. */
+ * or unknown `place` is `new`, an absent `trusted` false; another `trusted`, or
+ * a bad `fragment`, refuses the whole. */
 export function parseToolOpen(content: string): ToolOpen | null {
   const record = parseToolPayload(content, 'open');
   if (!record || record.v !== 1 || !validToolOpenPath(record.path)) return null;
-  if (!validOpenFields(record.place, record.trusted, record.fragment)) return null;
-  return { path: record.path, place: (record.place ?? 'new') as ToolOpenPlacement, trusted: record.trusted === true,
+  if (!validOpenFields(record.trusted, record.fragment)) return null;
+  return { path: record.path, place: knownPlacement(record.place) ? record.place : 'new', trusted: record.trusted === true,
     ...(record.fragment === undefined ? {} : { fragment: record.fragment as string }) };
 }
 
@@ -206,29 +221,22 @@ export interface ServeOptions {
   /** Safe to stop: args alone restart this run, and it may emit
    *  `dehydrateSequence` on the graceful-stop signal (Ctrl+C / `SIGINT`). */
   dehydrate?: boolean;
-  /** Re-key this run's own Surface; never dedupes (`ToolAnnounce.key`). */
-  key?: string[];
 }
 
 /** The `serve` announcement a Tool writes once its server listens: the port to
- * frame and, optionally, the same-origin path to open on it, whether the host
- * may stop it while idle, and a runtime re-key; `runKey` is the run's key.
- * Throws on a value the host would ignore. */
-export function serveSequence({ port, path, save, dehydrate, key }: ServeOptions, runKey: string): string {
+ * frame and, optionally, the same-origin path to open on it and whether the
+ * host may stop it while idle. Throws on a value the host would ignore. */
+export function serveSequence({ port, path, save, dehydrate }: ServeOptions, key: string): string {
   if (port !== undefined && readPort(port) === null) throw new RangeError(`not a TCP port: ${port}`);
   if (path !== undefined && (port === undefined || !validToolServePath(path))) throw new RangeError(`not a same-origin path: ${JSON.stringify(path)}`);
   if (save !== undefined && (port === undefined || !validToolServePath(save))) throw new RangeError(`not a same-origin save path: ${JSON.stringify(save)}`);
   if (dehydrate !== undefined && typeof dehydrate !== 'boolean') throw new TypeError('dehydrate must be a boolean');
-  // The host drops a whole key on one bad element and cleans the rest, so only
-  // a key it reads back unchanged is written.
-  if (key !== undefined && readKey(key)?.every((element, i) => element === key[i]) !== true) throw new RangeError(`not a Tool key: ${JSON.stringify(key)}`);
-  if (port === undefined && dehydrate === undefined && key === undefined) throw new RangeError('a serve announcement must state a port, a key, or dehydrate');
+  if (port === undefined && dehydrate === undefined) throw new RangeError('a serve announcement must state a port or dehydrate');
   return sequence('serve', {
     ...(port !== undefined ? { port } : {}), ...(path !== undefined ? { path } : {}),
     ...(save !== undefined ? { save } : {}),
-    ...(dehydrate !== undefined ? { dehydrate } : {}),
-    ...(key !== undefined ? { key } : {}), v: 1,
-  }, runKey);
+    ...(dehydrate !== undefined ? { dehydrate } : {}), v: 1,
+  }, key);
 }
 
 /** The `state` report a Tool writes whenever its unsaved state changes. */
@@ -243,9 +251,17 @@ export function stateSequence({ dirty }: ToolState, key: string): string {
  * ignore. */
 export function openSequence({ path, place, trusted, fragment }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>, key: string): string {
   if (!validToolOpenPath(path)) throw new RangeError(`not an absolute path: ${JSON.stringify(path)}`);
-  if (!validOpenFields(place, trusted, fragment)) throw new TypeError('invalid open place, trusted, or fragment');
+  if ((place !== undefined && !knownPlacement(place)) || !validOpenFields(trusted, fragment)) throw new TypeError('invalid open place, trusted, or fragment');
   // JSON drops the undefined fields.
   return sequence('open', { v: 1, path, place, trusted, fragment }, key);
+}
+
+/** The `files` list a Tool writes whenever what it has open changes, each one
+ * replacing the last. Throws on a value the host would ignore. */
+export function filesSequence({ files }: ToolFiles, key: string): string {
+  const bad = files.find(file => !validToolFile(file));
+  if (bad !== undefined) throw new RangeError(`not a labeled absolute path: ${JSON.stringify(bad)}`);
+  return sequence('files', { v: 1, files: files.map(({ path, label }) => ({ label, path })) }, key);
 }
 
 export interface ToolDehydrate {

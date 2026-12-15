@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { dehydrateSequence, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment } from '../dist/osc.js';
+import { dehydrateSequence, filesSequence, parseToolFiles, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment } from '../dist/osc.js';
 
 const serve = payload => `serve;${JSON.stringify({ v: 1, ...payload })}`;
 /** A run's key. */
@@ -19,13 +19,13 @@ describe('parseToolAnnounce', () => {
   });
 
   test('reads a full serve payload', () => {
-    assert.deepEqual(parseToolAnnounce(serve({ port: 6006, name: 'Storybook', key: ['storybook', '/repo'], dehydrate: true })), {
-      port: 6006, name: 'Storybook', key: ['storybook', '/repo'], dehydrate: true,
+    assert.deepEqual(parseToolAnnounce(serve({ port: 6006, name: 'Storybook', dehydrate: true })), {
+      port: 6006, name: 'Storybook', dehydrate: true,
     });
   });
 
   test('defaults the reserved fields when unstated', () => {
-    assert.deepEqual(parseToolAnnounce(serve({ port: 4242 })), { port: 4242, name: null, key: null, dehydrate: false });
+    assert.deepEqual(parseToolAnnounce(serve({ port: 4242 })), { port: 4242, name: null, dehydrate: false });
   });
 
   test('ignores every verb but serve', () => {
@@ -65,19 +65,15 @@ describe('parseToolAnnounce', () => {
     assert.equal(parseToolAnnounce(serve({ port: 1, name: 'a'.repeat(500) }))?.name.length, 200);
   });
 
-  test('rejects a key that is not a list of strings, and caps its length', () => {
-    for (const key of ['storybook', [1, 2], [], Array(20).fill('x')]) assert.equal(parseToolAnnounce(serve({ key })), null);
-  });
-
   test('returns null when nothing actionable is stated', () => {
-    assert.equal(parseToolAnnounce(serve({})), null);
+    for (const payload of [{}, { name: 'Storybook' }, { later: 1 }]) assert.equal(parseToolAnnounce(serve(payload)), null);
     assert.equal(parseToolAnnounce(serve({ dehydrate: 'no' })), null);
   });
 
   test('reads a reaping declaration alone as an announcement, selecting no port', () => {
-    assert.deepEqual(parseToolAnnounce(serve({ dehydrate: true })), { port: null, name: null, key: null, dehydrate: true });
+    assert.deepEqual(parseToolAnnounce(serve({ dehydrate: true })), { port: null, name: null, dehydrate: true });
     // A terminal-only Tool withdraws with `false`, which must replace the last one.
-    assert.deepEqual(parseToolAnnounce(serve({ dehydrate: false })), { port: null, name: null, key: null, dehydrate: false });
+    assert.deepEqual(parseToolAnnounce(serve({ dehydrate: false })), { port: null, name: null, dehydrate: false });
   });
 });
 
@@ -91,7 +87,7 @@ test('parseToolState reads only a v1 boolean', () => {
 });
 
 test('the encoders write what the parsers read', () => {
-  assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 6006 }, K))), { port: 6006, name: null, key: null, dehydrate: false });
+  assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 6006 }, K))), { port: 6006, name: null, dehydrate: false });
   assert.equal(parseToolAnnounce(content(serveSequence({ port: 6006, path: '/token/view' }, K)))?.path, '/token/view');
   for (const dirty of [true, false]) assert.deepEqual(parseToolState(content(stateSequence({ dirty }, K))), { dirty });
   for (const place of ['preview', 'self', 'new']) {
@@ -101,6 +97,28 @@ test('the encoders write what the parsers read', () => {
     }
   }
   assert.deepEqual(parseToolOpen(content(openSequence({ path: 'C:\\repo\\a.md' }, K))), { path: 'C:\\repo\\a.md', place: 'new', trusted: false });
+});
+
+test('files carries labeled absolute paths in order, and an empty list', () => {
+  for (const files of [[], [{ path: '/repo/a;b.md' }], [{ path: 'C:\\repo\\' }], [{ label: 'before', path: '/a' }, { label: '後', path: '/a' }]]) {
+    assert.deepEqual(parseToolFiles(content(filesSequence({ files }, K))), { files });
+  }
+  // Only the known fields cross, in either direction.
+  assert.deepEqual(parseToolFiles('files;{"v":1,"later":1,"files":[{"path":"/a","extra":1}]}'), { files: [{ path: '/a' }] });
+  assert.doesNotMatch(filesSequence({ files: [{ path: '/a', extra: 1 }], later: 1 }, K), /extra|later/);
+});
+
+test('one bad files entry refuses the whole, in the parser and the encoder', () => {
+  for (const bad of [{}, null, '/b', { path: 'b' }, { path: 'file:///b' }, { path: '/b\n' }, { path: '/b', label: '' }, { path: '/b', label: ' ' },
+    { path: '/b', label: null }, { path: '/b', label: 'x\u009b' }, { path: '/b', label: '後'.repeat(67) }]) {
+    const files = [{ path: '/a' }, bad];
+    assert.equal(parseToolFiles(`files;${JSON.stringify({ v: 1, files })}`), null, JSON.stringify(bad));
+    assert.throws(() => filesSequence({ files }, K), RangeError, JSON.stringify(bad));
+  }
+  for (const payload of [{ files: [] }, { v: 2, files: [] }, { v: 1 }, { v: 1, files: { path: '/a' } }]) {
+    assert.equal(parseToolFiles(`files;${JSON.stringify(payload)}`), null, JSON.stringify(payload));
+  }
+  assert.throws(() => filesSequence({ files: Array.from({ length: 400 }, () => ({ path: '/aaaa' })) }, K), RangeError);
 });
 
 test('parseToolOpen reads only a v1 absolute local path', () => {
@@ -129,8 +147,15 @@ test('stateSequence rejects runtime non-boolean dirty values', () => {
   for (const dirty of ['true', 1, null, undefined]) assert.throws(() => stateSequence({ dirty }, K), TypeError);
 });
 
-test('open refuses any other place, a non-boolean trusted, or a bad fragment, in the parser and the encoder', () => {
-  for (const extra of [{ place: 'other' }, { place: 'current' }, { place: 'fresh' }, { place: null }, { place: 1 }, { trusted: 'true' }, { trusted: 1 }, { trusted: null },
+test('an open whose place this version does not know opens in another pane, and no encoder writes one', () => {
+  for (const place of ['window', '', null, 1]) {
+    assert.deepEqual(parseToolOpen(`open;${JSON.stringify({ v: 1, path: '/a', place, trusted: true })}`), { path: '/a', place: 'new', trusted: true });
+    assert.throws(() => openSequence({ path: '/a', place }, K), TypeError);
+  }
+});
+
+test('open refuses a non-boolean trusted, or a bad fragment, in the parser and the encoder', () => {
+  for (const extra of [{ trusted: 'true' }, { trusted: 1 }, { trusted: null },
     { fragment: 3 }, { fragment: 'bad\u009b' }]) {
     assert.equal(parseToolOpen(`open;${JSON.stringify({ v: 1, path: '/a', ...extra })}`), null, JSON.stringify(extra));
     assert.throws(() => openSequence({ path: '/a', ...extra }, K), TypeError, JSON.stringify(extra));
@@ -163,11 +188,11 @@ test('every wire limit counts UTF-8 bytes, alike in the encoders and the parsers
   assert.throws(() => serveSequence({ port: 1, save: over }, K), RangeError);
   assert.throws(() => openSequence({ path: over }, K), RangeError);
   // A payload of fewer than TOOL_PAYLOAD_LIMIT units but more bytes.
-  const key = ['é'.repeat(500), 'é'.repeat(500), 'é'.repeat(500), 'é'.repeat(500), 'é'.repeat(100)];
-  const payload = JSON.stringify({ port: 1, key, v: 1 });
+  const open = { path: fits, fragment: 'é'.repeat(1024) };
+  const payload = JSON.stringify({ v: 1, ...open });
   assert.ok(payload.length < TOOL_PAYLOAD_LIMIT && new TextEncoder().encode(payload).length > TOOL_PAYLOAD_LIMIT);
-  assert.equal(parseToolAnnounce(`serve;${payload}`), null);
-  assert.throws(() => serveSequence({ port: 1, key }, K), RangeError);
+  assert.equal(parseToolOpen(`open;${payload}`), null);
+  assert.throws(() => openSequence(open, K), /serialized size/);
 });
 
 test('a serve path or save naming the host\'s rehydrate parameter is ignored, and the encoder refuses it', () => {
@@ -260,37 +285,19 @@ describe('dehydrate', () => {
 
 describe('serveSequence reaping options', () => {
   test('announces dehydrate beside the port, or alone', () => {
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 6006, dehydrate: true }, K))), { port: 6006, name: null, key: null, dehydrate: true });
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ dehydrate: true }, K))), { port: null, name: null, key: null, dehydrate: true });
+    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 6006, dehydrate: true }, K))), { port: 6006, name: null, dehydrate: true });
+    assert.deepEqual(parseToolAnnounce(content(serveSequence({ dehydrate: true }, K))), { port: null, name: null, dehydrate: true });
   });
 
   test('refuses an announcement that states nothing, or a path without a port', () => {
     assert.throws(() => serveSequence({}, K), RangeError);
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ dehydrate: false }, K))), { port: null, name: null, key: null, dehydrate: false });
+    assert.deepEqual(parseToolAnnounce(content(serveSequence({ dehydrate: false }, K))), { port: null, name: null, dehydrate: false });
     assert.throws(() => serveSequence({ path: '/x', dehydrate: true }, K), RangeError);
   });
 });
 
-describe('serveSequence runtime re-key', () => {
-  test('writes a key the parser reads back unchanged, beside a port or alone', () => {
-    const key = ['/repo/a.md', 'preview'];
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 6006, key }, K)))?.key, key);
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ key: ['x'] }, K))), { port: null, name: null, key: ['x'], dehydrate: false });
-    const most = Array.from({ length: 8 }, (_, i) => String(i));
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 1, key: most }, K)))?.key, most);
-    const longest = ['é'.repeat(512)];
-    assert.deepEqual(parseToolAnnounce(content(serveSequence({ port: 1, key: longest }, K)))?.key, longest);
-  });
-
-  test('refuses a key the parser would drop or rewrite', () => {
-    const refused = [
-      'a', [], Array.from({ length: 9 }, (_, i) => String(i)), [1], ['ok', null], [''], ['   '],
-      ['a'.repeat(513)], ['a\x07b'], ['a\u009bb'], ['a  b'], [' a'], ['a\nb'],
-    ];
-    for (const key of refused) assert.throws(() => serveSequence({ port: 1, key }, K), RangeError, JSON.stringify(key));
-  });
-
-  test('an announcement without a key is unchanged byte for byte', () => {
+describe('serveSequence bytes', () => {
+  test('states only what it is given', () => {
     assert.equal(
       serveSequence({ port: 6006, path: '/x', dehydrate: true }, K),
       `\x1b]367;serve;{"port":6006,"path":"/x","dehydrate":true,"v":1};${K}\x1b\\`,
@@ -304,7 +311,7 @@ describe('save', () => {
     assert.equal(parseToolAnnounce(serve({ port: 6006, save: '/9f2c/save?x=1' }))?.save, '/9f2c/save?x=1');
     for (const save of ['//evil.test/save', '/a b', 7]) {
       const announce = parseToolAnnounce(serve({ port: 6006, path: '/view', save }));
-      assert.deepEqual(announce, { port: 6006, path: '/view', name: null, key: null, dehydrate: false }, JSON.stringify(save));
+      assert.deepEqual(announce, { port: 6006, path: '/view', name: null, dehydrate: false }, JSON.stringify(save));
     }
   });
 
