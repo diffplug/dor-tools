@@ -22,6 +22,8 @@ export const TOOL_PAYLOAD_LIMIT = 4096;
 const FIELD_LIMIT = 2048;
 // Display text, bounded in characters for what the host shows; every wire limit counts bytes.
 const NAME_LIMIT = 200;
+/** Cap, in UTF-8 bytes, on `open`'s `slot`. */
+const SLOT_LIMIT = 256;
 
 const encoder = new TextEncoder();
 /** Whether `value` fits `limit` UTF-8 bytes; one past `limit` UTF-16 units
@@ -145,6 +147,10 @@ export interface ToolOpen {
   trusted: boolean;
   /** Decoded heading, separate from the native filesystem path. */
   fragment?: string;
+  /** With `place: "preview"`, which of the host's preview panes: a name the
+   *  Tool chooses, shared with any Tool naming the same one. A host with one
+   *  preview pane ignores it, as it does on another `place`. */
+  slot?: string;
 }
 
 /** C0, DEL, and C1 controls. */
@@ -154,14 +160,20 @@ export function validToolFragment(value: unknown): value is string {
   return typeof value === 'string' && withinBytes(value, FIELD_LIMIT) && !CONTROLS.test(value);
 }
 
+/** A preview slot's name: 1 to 256 bytes, with no control character. */
+export function validToolSlot(value: unknown): value is string {
+  return typeof value === 'string' && value !== '' && withinBytes(value, SLOT_LIMIT) && !CONTROLS.test(value);
+}
+
 function knownPlacement(value: unknown): value is ToolOpenPlacement {
   return TOOL_OPEN_PLACEMENTS.includes(value as ToolOpenPlacement);
 }
 
 /** Each is absent or valid. */
-function validOpenFields(trusted: unknown, fragment: unknown): boolean {
+function validOpenFields(trusted: unknown, fragment: unknown, slot: unknown): boolean {
   return (trusted === undefined || typeof trusted === 'boolean')
-    && (fragment === undefined || validToolFragment(fragment));
+    && (fragment === undefined || validToolFragment(fragment))
+    && (slot === undefined || validToolSlot(slot));
 }
 
 /** An absolute native path: POSIX, or a Windows drive path. Never a URL, a
@@ -201,13 +213,14 @@ export function parseToolFiles(content: string): ToolFiles | null {
 
 /** Parse an `open` request; `content` is everything after `367;`. An absent
  * or unknown `place` is `new`, an absent `trusted` false; another `trusted`, or
- * a bad `fragment`, refuses the whole. */
+ * a bad `fragment` or `slot`, refuses the whole. */
 export function parseToolOpen(content: string): ToolOpen | null {
   const record = parseToolPayload(content, 'open');
   if (!record || record.v !== 1 || !validToolOpenPath(record.path)) return null;
-  if (!validOpenFields(record.trusted, record.fragment)) return null;
+  if (!validOpenFields(record.trusted, record.fragment, record.slot)) return null;
   return { path: record.path, place: knownPlacement(record.place) ? record.place : 'new', trusted: record.trusted === true,
-    ...(record.fragment === undefined ? {} : { fragment: record.fragment as string }) };
+    ...(record.fragment === undefined ? {} : { fragment: record.fragment as string }),
+    ...(record.slot === undefined ? {} : { slot: record.slot as string }) };
 }
 
 export interface ServeOptions {
@@ -247,13 +260,13 @@ export function stateSequence({ dirty }: ToolState, key: string): string {
 
 /** The `open` request a Tool writes to show `path` in the preview pane, in
  * place of itself, or in another pane (`place`), `trusted` only for a file the
- * user picked in its page. The host answers nothing. Throws on values it would
- * ignore. */
-export function openSequence({ path, place, trusted, fragment }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>, key: string): string {
+ * user picked in its page, `slot` naming which preview pane. The host answers
+ * nothing. Throws on values it would ignore. */
+export function openSequence({ path, place, trusted, fragment, slot }: Pick<ToolOpen, 'path'> & Partial<ToolOpen>, key: string): string {
   if (!validToolOpenPath(path)) throw new RangeError(`not an absolute path: ${JSON.stringify(path)}`);
-  if ((place !== undefined && !knownPlacement(place)) || !validOpenFields(trusted, fragment)) throw new TypeError('invalid open place, trusted, or fragment');
+  if ((place !== undefined && !knownPlacement(place)) || !validOpenFields(trusted, fragment, slot)) throw new TypeError('invalid open place, trusted, fragment, or slot');
   // JSON drops the undefined fields.
-  return sequence('open', { v: 1, path, place, trusted, fragment }, key);
+  return sequence('open', { v: 1, path, place, trusted, fragment, slot }, key);
 }
 
 /** The `files` list a Tool writes whenever what it has open changes, each one

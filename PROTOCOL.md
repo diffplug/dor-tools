@@ -47,6 +47,7 @@ A host may leave out only what a Tool cannot notice:
 | `dehydrate: true` | stop the Tool while it is out of sight and start it again later with its state; a host that never does has left nothing out |
 | `files` | show the user what the Tool has open, with actions such as copying a path; a host that shows nothing has left nothing out |
 | `open` with `place: "preview"` | reuse one preview pane; a host without one opens the file as any other |
+| `open` with a `slot` | keep a preview pane for each `slot`; a host with one preview pane ignores `slot` and uses that pane |
 
 ## The run's key
 
@@ -152,12 +153,14 @@ What the Tool has open, in the order to show it. Written whenever the list chang
 | `place` | `"preview"`, `"self"`, or `"new"` | where it opens: the host's reusable preview pane, this Tool's own pane, or a pane other than this one, which may be one already showing the file; default `"new"`, as is any value the host does not know |
 | `trusted` | boolean | `true`: the user picked this exact file in the Tool's page; default `false` |
 | `fragment` | string | a place in the target, such as a link's fragment, decoded: the text after `#`; at most 2,048 bytes, with no control character |
+| `slot` | string | with `place: "preview"`, which preview pane: any name the Tool chooses, from 1 to 256 bytes, with no control character; default the host's one unnamed preview pane |
 
 - **`place` says where, and `trusted` says who chose.** A Tool sets `trusted: true` only for a file the user picked directly, as in a file listing. It leaves it out for a target that came from content, such as a link in a document, whose author chose it.
 - **A host asks before it opens a target that is not trusted and would run script of its own**, such as an HTML file, and opens nothing if the user declines. It does not ask for a trusted one. A host cannot check the claim: it protects a user from content passing through an honest Tool, and is no defence against the Tool itself.
 - **The Tool gets no answer.** It cannot tell an `open` that worked from one the host refused or the user cancelled.
 - A host passes a `fragment` unread to the run it starts for the target, in [`rehydrate`](#restoring-state). It is lost when the host shows a pane that already has the target.
 - What a `fragment` names is the target Tool's to decide. For a Markdown heading, use the rule GitHub does, so that two Tools agree: lowercase the heading's text, drop every character but letters, digits, `_`, `-`, and spaces, turn each space into `-`, and give a repeat `-1`, `-2`, and so on.
+- **A `slot` names a preview pane, and grants nothing.** Every Tool naming the same `slot` shares its pane, so a Tool shown in a slot can name that slot again to show something else there; one that wants a pane of its own names something no other Tool would, such as its project's path. A host ignores `slot` on another `place`. A host with one preview pane ignores it, and every preview shares that pane.
 - **`place: "self"` stops the sender.** The host checks that it can open the target, asks the user if the Tool reported `dirty: true`, then [interrupts the Tool](#stopping-and-restoring) and puts the target in its pane. From a Tool that was not started on a file or folder, there is nothing for Back to return to, so the host opens the target in another pane and leaves the Tool running. It stops nothing when the Tool or another pane already shows the target; it shows that pane.
 
 ### `dehydrate`

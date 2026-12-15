@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { dehydrateSequence, filesSequence, parseToolFiles, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment } from '../dist/osc.js';
+import { dehydrateSequence, filesSequence, parseToolFiles, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment, validToolSlot } from '../dist/osc.js';
 
 const serve = payload => `serve;${JSON.stringify({ v: 1, ...payload })}`;
 /** A run's key. */
@@ -159,6 +159,21 @@ test('open refuses a non-boolean trusted, or a bad fragment, in the parser and t
     { fragment: 3 }, { fragment: 'bad\u009b' }]) {
     assert.equal(parseToolOpen(`open;${JSON.stringify({ v: 1, path: '/a', ...extra })}`), null, JSON.stringify(extra));
     assert.throws(() => openSequence({ path: '/a', ...extra }, K), TypeError, JSON.stringify(extra));
+  }
+});
+
+test('open carries a slot of 1 to 256 bytes without controls, and one bad slot refuses the whole', () => {
+  for (const slot of ['github.com/diffplug/spotless', '後', 'a'.repeat(256), 'é'.repeat(128)]) {
+    const value = { path: '/a', place: 'preview', trusted: false, slot };
+    assert.deepEqual(parseToolOpen(content(openSequence(value, K))), value, slot);
+    assert.ok(validToolSlot(slot));
+  }
+  // Read on any place: the host decides what it means there.
+  assert.deepEqual(parseToolOpen('open;{"v":1,"path":"/a","place":"new","slot":"s"}'), { path: '/a', place: 'new', trusted: false, slot: 's' });
+  for (const slot of ['', 'a'.repeat(257), 'é'.repeat(128) + 'a', 'a\u0007', 'a\u009b', 3, null, true]) {
+    assert.equal(validToolSlot(slot), false, JSON.stringify(slot));
+    assert.equal(parseToolOpen(`open;${JSON.stringify({ v: 1, path: '/a', place: 'preview', slot })}`), null, JSON.stringify(slot));
+    assert.throws(() => openSequence({ path: '/a', place: 'preview', slot }, K), TypeError, JSON.stringify(slot));
   }
 });
 
