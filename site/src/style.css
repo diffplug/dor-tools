@@ -177,6 +177,7 @@ footer.site a { color: inherit; }
    contents move to a column at the right. */
 
 .layout {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, var(--measure));
   grid-template-areas: "title" "toc" "body";
@@ -267,6 +268,18 @@ footer.site a { color: inherit; }
 .prose h2, .prose h3 { line-height: 1.25; letter-spacing: -0.015em; scroll-margin-top: 1rem; }
 .prose h2 { font-size: 1.5rem; font-weight: 700; margin: 3rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid var(--faint); }
 .prose h3 { font-size: 1.1875rem; font-weight: 650; margin: 2.25rem 0 0.75rem; }
+
+/* A heading and its tagline, on one line while they fit. */
+.prose hgroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.85rem;
+  row-gap: 0.1rem;
+  margin: 2.25rem 0 0.9rem;
+}
+.prose hgroup > :is(h2, h3, h4, h5, h6) { margin: 0; }
+.prose hgroup > .subtitle { margin: 0; color: var(--muted); font-size: 1rem; }
 
 /* Section links: a # after each heading, faint until the heading is hovered,
    with a label saying what a click does, then what it did (src/site.js). */
@@ -359,6 +372,145 @@ pre {
   line-height: 1.55;
   tab-size: 2;
 }
+
+/* Screenshots: a row to scroll through, each one snapping into place and
+   opening full size. With no column at the right, the row runs to the edge of
+   the layout. src/site.js adds the buttons. */
+
+.prose .shots { margin: 0 0 1.15rem; container-type: inline-size; }
+.layout:not(.has-toc):not(.has-hero) .shots { width: 100cqi; }
+.shots-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  padding: 2px 2px 0.6rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  /* Like Dormouse's ScrollFades: an edge with more to scroll to fades out
+     over 2rem, twice the row's gap, so it does not read as a divider. The
+     strip under the shots, where the scrollbar runs, stays solid. */
+  --fade-before: 0rem;
+  --fade-after: 0rem;
+  mask:
+    linear-gradient(to right, transparent, #000 var(--fade-before), #000 calc(100% - var(--fade-after)), transparent) top / 100% calc(100% - 0.6rem) no-repeat,
+    linear-gradient(#000 0 0) bottom / 100% 0.6rem no-repeat;
+  transition: --fade-before 0.2s ease-out, --fade-after 0.2s ease-out;
+}
+.shots-track.more-before { --fade-before: 2rem; }
+.shots-track.more-after { --fade-after: 2rem; }
+@property --fade-before { syntax: '<length>'; inherits: false; initial-value: 0rem; }
+@property --fade-after { syntax: '<length>'; inherits: false; initial-value: 0rem; }
+.shots-track:focus-visible { outline-offset: 0; }
+.shot {
+  flex: none;
+  scroll-snap-align: start;
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--faint);
+  border-radius: 8px;
+  background: var(--surface);
+  transition: border-color 0.15s ease-out;
+}
+.shot:hover { border-color: var(--border); }
+.shot img { display: block; width: auto; max-width: none; height: min(24rem, 56cqi); }
+.shot.tall img { height: min(24rem, 100cqi); }
+.shots-foot { display: flex; align-items: center; gap: 0.5rem 1rem; min-height: 2.25rem; margin-top: 0.15rem; }
+.prose .shots-foot p { flex: 1; margin: 0; }
+.shots-nav { display: flex; gap: 0.5rem; margin-left: auto; }
+.shots-nav[hidden] { display: none; }
+.shots-nav button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+}
+.shots-nav button:hover:not(:disabled) { background: var(--surface); border-color: var(--muted); }
+.shots-nav button:disabled { opacity: 0.35; cursor: default; }
+.shots-nav .icon { width: 1.1rem; height: 1.1rem; }
+
+/* The screenshot viewer, opened by src/site.js: one shot at a time, as large
+   as the window allows and never past its own size. */
+
+dialog.viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  display: none;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+dialog.viewer[open] { display: grid; }
+dialog.viewer::backdrop { background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(6px); }
+html:has(dialog.viewer[open]) { overflow: hidden; }
+.viewer-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4rem var(--gutter) 1rem;
+}
+.viewer-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border: 1px solid var(--faint);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+}
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 var(--gutter) 1.25rem;
+}
+.viewer-caption { flex: 1; margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.45; }
+.viewer-nav { display: flex; gap: 0.5rem; }
+.viewer-nav[hidden] { display: none; }
+.viewer button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+}
+.viewer button:hover:not(:disabled) { background: var(--surface); border-color: var(--muted); }
+.viewer button:disabled { opacity: 0.35; cursor: default; }
+.viewer .icon { width: 1.15rem; height: 1.15rem; }
+.viewer-close { position: absolute; top: 0.9rem; right: var(--gutter); }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.viewer[open], dialog.viewer[open]::backdrop { animation: viewer-in 0.16s ease-out; }
+}
+@keyframes viewer-in { from { opacity: 0; } }
 
 /* Tables scroll inside their own box */
 

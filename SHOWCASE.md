@@ -10,6 +10,11 @@ A Tool is a command that runs on your machine. Being listed here is not a review
 
 *Storybook snapshots and diffs, local or remote*
 
+![A changed story in Selfie: four changes listed, each outlined on the image below](showcase/selfie/1-review.webp)
+![A note typed for the agent on the image: "This bar went white in dark mode, and you can't read it."](showcase/selfie/2-note.webp)
+![The agent's answer under the note, saying what it changed](showcase/selfie/3-reply.webp)
+![One change repeated across 133 snapshots, shown once, with a button to accept it for all of them](showcase/selfie/4-repeated.webp)
+
 Added 2026-12-14 · By [DiffPlug](https://github.com/diffplug) · [Source](https://github.com/diffplug/selfie) · FSL-1.1-MIT
 
 Distributed Storybook testing, for $0 per snapshot. Your agent renders its own snapshots on your machine, and you review what changed, with notes on the image that go back to the agent.
@@ -20,6 +25,10 @@ Distributed Storybook testing, for $0 per snapshot. Your agent renders its own s
 
 *A prism for diffs*
 
+![The dashboard: each change in progress, with how much it changes in spec, test, prod, and other](showcase/pridm/1-dashboard.webp)
+![One change split into spec, test, prod, and other, in a dark theme](showcase/pridm/2-change.webp)
+![A spec's diff shown rendered, removed text struck through in red and added text in green](showcase/pridm/3-markdown.webp)
+
 Added 2026-12-14 · By [DiffPlug](https://github.com/diffplug) · [Source](https://github.com/diffplug/pridm) · MIT
 
 A review dashboard for every change you have in progress, across your local checkouts and open pull requests. It splits each change into spec, prod, test, and other, so you can read the parts you care about first, with Markdown shown rendered and marked up. It also shows which Dormouse panes are working on each change.
@@ -29,6 +38,10 @@ A review dashboard for every change you have in progress, across your local chec
 ### [dor-blyg](https://github.com/diffplug/dor-blyg)
 
 *Mobile and desktop reader and editor for your blyg*
+
+![The feed on a phone, with unread posts marked](showcase/dor-blyg/1-feed.webp)
+![A passage selected in a post on a phone, with a button to respond with that quote](showcase/dor-blyg/2-quote.webp)
+![A draft beside the feed on a desktop: the quote, the reply, and a conversation with the agent about it](showcase/dor-blyg/3-draft.webp)
 
 Added 2026-12-14 · By [DiffPlug](https://github.com/diffplug) · [Source](https://github.com/diffplug/dor-blyg) · MIT
 
@@ -45,6 +58,9 @@ Read and write a [blyg](https://blygger.org) from a phone or a desktop. Select t
 
 *What it is, in a few words*
 
+![What the first screenshot shows](showcase/your-tool/1-first.webp)
+![What the second shows](showcase/your-tool/2-second.webp)
+
 Added 2026-12-31 · By [you](https://github.com/you) · [Source](https://github.com/you/your-tool) · MIT
 
 What it does, in a sentence or two.
@@ -57,6 +73,6 @@ What it does, in a sentence or two.
 - Give the license by its [SPDX identifier](https://spdx.org/licenses/). If the source is not public, write `Closed source` in place of the source link and the license.
 - Say what someone can do with it, rather than how it is built.
 - Leave out **Needs** if it runs anywhere Dormouse does, with nothing else to install.
-- Use text and links only. [dor.tools/showcase](https://dor.tools/showcase/) is built from this file and cannot show images.
+- Add up to four screenshots, numbered in the order to show them, in a folder of their own under [`showcase/`](showcase). Each is a WebP, PNG, JPEG or GIF under 300 KB; 1600 pixels wide is plenty. Give each one alt text that says what it shows. On [dor.tools/showcase](https://dor.tools/showcase/) they become a row to scroll through. Leave them out if you have none.
 
 If you have not written one yet, start with [Write your own](README.md#3-write-your-own).

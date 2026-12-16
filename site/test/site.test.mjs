@@ -95,15 +95,51 @@ test('every showcase entry gives its facts, newest first', () => {
   assert.ok(entries.length > 0);
   let newer = '9999-12-31';
   for (const entry of entries) {
-    const [heading, , tagline, , facts] = entry.split('\n');
+    const [heading, , tagline, , ...rest] = entry.split('\n');
     assert.match(heading, /^\[[^\]]+\]\(https:\/\/\S+\)$/, `"${heading}" is the Tool's name, linked`);
     assert.match(tagline, /^\*[^*\s][^*]*\*$/, `${heading}: an italic tagline follows the name`);
+    // Then, if it has any, a paragraph of up to four screenshots in a folder of its own.
+    const shots = [];
+    while (rest[0]?.startsWith('![')) shots.push(rest.shift());
+    if (shots.length) rest.shift();
+    assert.ok(shots.length <= 4, `${heading}: at most four screenshots`);
+    const folders = new Set(shots.map((line) => {
+      const shot = line.match(/^!\[[^\]]+\]\((showcase\/[a-z0-9-]+)\/[^/\s)]+\)$/);
+      assert.ok(shot, `${heading}: "${line}" is a screenshot with alt text, in a folder under showcase/`);
+      return shot[1];
+    }));
+    assert.ok(folders.size <= 1, `${heading}: its screenshots share one folder`);
+    const [facts] = rest;
     const form = /^Added (\d{4}-\d{2}-\d{2}) · By \[[^\]]+\]\(https:\/\/\S+\) · (?:\[Source\]\(https:\/\/\S+\) · \S.*|Closed source)$/;
     assert.match(facts, form, `${heading}: the line under the name follows the form in "Add your Tool"`);
     const [, added] = facts.match(form);
     assert.ok(added <= newer, `${heading}: added ${added}, so it goes below the entries added after it`);
     newer = added;
   }
+});
+
+test('each showcase entry shows its tagline on its name\'s line', () => {
+  const groups = [...read('/showcase/').matchAll(/<hgroup><h3 id="[^"]+"><a href="https:\/\/[^"]+">([^<]+)<\/a><a class="anchor"[^>]*><\/a><\/h3><p class="subtitle"><em>[^<]+<\/em><\/p><\/hgroup>/g)];
+  assert.deepEqual(groups.map((m) => m[1]), ['Selfie', 'priδm', 'dor-blyg']);
+});
+
+test('a paragraph of screenshots becomes a row of them, each served with its size', () => {
+  const html = read('/showcase/');
+  const rows = [...html.matchAll(/<div class="shots"><div class="shots-track" role="region" aria-label="Screenshots of ([^"]+)" tabindex="0">([\s\S]*?)<\/div><div class="shots-foot">(<p>Added [^<]*[\s\S]*?<\/p>)(<div class="shots-nav" hidden>[\s\S]*?<\/div>)?<\/div><\/div>/g)];
+  assert.deepEqual(rows.map((m) => m[1]), ['Selfie', 'priδm', 'dor-blyg']);
+  for (const [, name, track, , nav] of rows) {
+    const shots = [...track.matchAll(/<a class="shot( tall)?" href="([^"]+)"><img src="([^"]+)" alt="([^"]+)" width="(\d+)" height="(\d+)" loading="lazy" decoding="async"><\/a>/g)];
+    assert.equal(shots.length, (track.match(/<img /g) ?? []).length, `${name}: every image is a linked shot`);
+    assert.ok(nav, `${name}: has buttons`);
+    for (const [, tall, href, src, , width, height] of shots) {
+      assert.equal(href, src, 'each shot opens its own file');
+      const file = path.join(dist, decodeURI(src));
+      assert.ok(existsSync(file), `${src} is published`);
+      assert.deepEqual(readFileSync(file), readFileSync(path.join(repo, decodeURI(src))), `${src} is the repository's file`);
+      assert.equal(Boolean(tall), Number(height) > Number(width), `${src}: only a portrait shot is tall`);
+    }
+  }
+  assert.doesNotMatch(read('/'), /class="shots/);
 });
 
 test('the protocol page carries every Mermaid diagram, as its source', () => {
@@ -142,6 +178,36 @@ for (const [name, file, planted, reported] of [
     assert.equal(existsSync(out), false, 'publishes nothing');
   });
 }
+
+for (const [name, planted, reported] of [
+  ['an image from another site', '![Logo](https://example.com/logo.png)', /SHOWCASE\.md: \(https:\/\/example\.com\/logo\.png\) is an image from another site/],
+  ['an image naming no file', '![Gone](showcase/gone.webp)', /SHOWCASE\.md: \(showcase\/gone\.webp\) names no file in the repository/],
+  ['an image outside the repository', '![Out](../outside.png)', /SHOWCASE\.md: \(\.\.\/outside\.png\) names no file in the repository/],
+  ['a file that is not an image', '![Text](LICENSE)', /SHOWCASE\.md: \(LICENSE\) is not a PNG, JPEG, WebP or GIF image/],
+  ['an image with no alt text', '![](showcase/selfie/1-review.webp)', /SHOWCASE\.md: \(showcase\/selfie\/1-review\.webp\) has no alt text/],
+  ['an image over the size limit', '![Big](showcase/big.png)', /SHOWCASE\.md: \(showcase\/big\.png\) is \d+ KB, over the 300 KB an image may be/],
+]) {
+  test(`${name} fails the build and publishes nothing`, () => {
+    const root = copyRepo();
+    const big = Buffer.alloc(301 * 1024);
+    readFileSync(path.join(repo, 'showcase/selfie/1-review.webp')).copy(big);
+    writeFileSync(path.join(root, 'showcase/big.png'), big);
+    appendFileSync(path.join(root, 'SHOWCASE.md'), `\n${planted}\n`);
+    const out = path.join(root, 'out');
+    const { status, stderr } = spawnSync(process.execPath, [path.join(site, 'build.mjs'), '--root', root, '--out', out], { encoding: 'utf8' });
+    assert.notEqual(status, 0);
+    assert.match(stderr, reported);
+    assert.equal(existsSync(out), false, 'publishes nothing');
+  });
+}
+
+test('an image inside a sentence stays where it is, served with its size', () => {
+  const root = copyRepo();
+  writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n\nSee ![the review](showcase/selfie/1-review.webp) here.\n');
+  const body = renderSite(root).find((doc) => doc.page.source === 'CHANGELOG.md').body;
+  assert.match(body, /<p>See <img src="\/showcase\/selfie\/1-review\.webp" alt="the review" width="1600" height="900" loading="lazy" decoding="async"> here\.<\/p>/);
+  assert.doesNotMatch(body, /shots/);
+});
 
 test('raw HTML in the Markdown is escaped, not injected', () => {
   const root = copyRepo();

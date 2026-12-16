@@ -33,7 +33,7 @@ A Dor Tool is just a command. Dormouse runs it in a pane that is a terminal and 
 
 - **The Markdown is the only source of the text.** `build.mjs` adds only the page shell (header, nav, footer, mark, favicon, the home page's comic), heading ids with a link that copies, a table of contents, and Mermaid diagrams. It also maps links between the source files to site pages. Any new sentence goes in the Markdown, not in the template.
 - The build fails on a relative link to a missing file, or on a fragment that names no heading.
-- The showcase is text and links only. The format says it cannot show images.
+- Images come only from files in the repository, each under 300 KB, with alt text; the build fails any other. In the showcase, each entry may have up to four screenshots in `showcase/<tool>/`, shown as a row to scroll through. The images are real views of each Tool, or fixtures for it, never mockups.
 - The site follows the reader's light or dark scheme. Mermaid diagrams read the same color tokens as the page.
 - The current build serves only same-origin assets under a strict CSP. That is the current state, not a confirmed commitment.
 - Terminology: a **Tool** (capitalized) is an entry under `tools:` in a `dormouse.yml`. **Dormouse** is the host. The **user file** is `~/.config/dormouse/dormouse.yml`. The bundled Tools are `builtin:file`, `builtin:code`, and `builtin:folder`.
