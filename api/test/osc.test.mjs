@@ -177,6 +177,37 @@ test('open carries a slot of 1 to 256 bytes without controls, and one bad slot r
   }
 });
 
+test('an open keeps every field it knows beside a slot and an unknown field, which it drops', () => {
+  const known = { path: '/a', place: 'preview', trusted: true, fragment: 'h', slot: 's' };
+  assert.deepEqual(parseToolOpen(`open;${JSON.stringify({ v: 1, ...known, later: { x: 1 } })}`), known);
+});
+
+test('a host that knows slot refuses an open whose slot is invalid, whatever its place', () => {
+  // A slot steers placement only on a preview, but is checked wherever it appears.
+  for (const place of ['self', 'new', undefined, 'window']) {
+    for (const slot of ['', 'a\u0007', 'a'.repeat(257), 3]) {
+      const payload = { v: 1, path: '/a', ...(place === undefined ? {} : { place }), slot };
+      assert.equal(parseToolOpen(`open;${JSON.stringify(payload)}`), null, JSON.stringify(payload));
+    }
+  }
+});
+
+test('a slot with JSON and wire punctuation round-trips', () => {
+  for (const slot of ['a;b', 'say "hi"', 'C:\\repo\\x', '\\";\\', 'é;"\\後']) {
+    const value = { path: '/a', place: 'preview', trusted: false, slot };
+    assert.deepEqual(parseToolOpen(content(openSequence(value, K))), value, slot);
+  }
+});
+
+test('a valid slot can push an otherwise valid open past the payload limit', () => {
+  const open = { path: '/' + 'a'.repeat(2047), place: 'preview', fragment: 'f'.repeat(1800) };
+  assert.ok(parseToolOpen(content(openSequence(open, K))));
+  const over = { ...open, slot: 's'.repeat(256) };
+  assert.ok(new TextEncoder().encode(JSON.stringify({ v: 1, ...over })).length > TOOL_PAYLOAD_LIMIT);
+  assert.equal(parseToolOpen(`open;${JSON.stringify({ v: 1, ...over })}`), null);
+  assert.throws(() => openSequence(over, K), /serialized size/);
+});
+
 test('serveSequence bounds serialized JSON after escaping a valid path', () => {
   assert.equal(parseToolAnnounce(content(serveSequence({ port: 1, path: '/' + 'a'.repeat(2047) }, K)))?.path.length, 2048);
   assert.throws(() => serveSequence({ port: 1, path: '/' + '"'.repeat(2047) }, K), RangeError);
