@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-15
+
+### Changed
+
+- `@dor-tools/suite`: the folder Tool uses the editor's background and text colors, where it used the sidebar's, so it no longer looks lighter than the terminal and editors next to it.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

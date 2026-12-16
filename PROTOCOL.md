@@ -1,6 +1,6 @@
 # The Dor Tool protocol
 
-> **Status: 1.0.** This is the protocol as Dormouse implements it. Its version is that of [`@dor-tools/api`](api/README.md), and [its changelog](api/CHANGELOG.md) lists what each version changed. A 0.1 Tool, which writes its messages without a key, is not heard.
+> **Status: 1.1.** This is the protocol as Dormouse implements it. Its version is that of [`@dor-tools/api`](api/README.md), and [its changelog](api/CHANGELOG.md) lists what each version changed. A 0.1 Tool, which writes its messages without a key, is not heard.
 
 A **Dor Tool** is a command that runs in a terminal and serves a page. A **host** is a terminal that runs the command and shows its page in the same pane. [Dormouse](https://dormouse.sh) is the first host. This document is what a second host, or a Tool written without this repository's packages, needs to agree on.
 
