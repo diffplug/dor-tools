@@ -84,22 +84,23 @@ header.site a:hover { text-decoration: underline; }
 
 .bar-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; }
 
-/* Every page's own source on GitHub: the loudest thing in the header. */
+/* Every page's own source on GitHub: a quiet button, so Showcase is the one
+   colored thing in the header. */
 header.site a.github {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem 1rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--bg);
-  font-weight: 700;
+  color: var(--fg);
+  font-weight: 600;
   font-size: 0.9375rem;
   line-height: 1.2;
   white-space: nowrap;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
 }
-header.site a.github:hover { text-decoration: none; filter: brightness(1.12); }
+header.site a.github:hover { text-decoration: none; background: var(--surface); border-color: var(--muted); }
 header.site a.github svg { flex: none; }
 
 .brand { display: inline-flex; align-items: center; gap: 0.4em; color: var(--fg); font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; }
@@ -109,6 +110,19 @@ header.site nav > ul { display: flex; flex-wrap: wrap; align-items: center; gap:
 header.site nav > ul > li > a, .menu summary { display: inline-flex; align-items: center; gap: 0.4em; color: var(--muted); }
 header.site nav > ul > li > a[aria-current="page"], .menu[data-current] summary { color: var(--fg); font-weight: 600; }
 .icon { flex: none; width: 1.15em; height: 1.15em; }
+
+/* Showcase, the strongest page, in a caramel pill. */
+header.site nav a.showcase {
+  margin-inline: -0.65rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  transition: background-color 0.15s ease-out;
+}
+header.site nav a.showcase:hover { text-decoration: none; background: color-mix(in srgb, var(--accent) 20%, var(--accent-soft)); }
+header.site nav a.showcase[aria-current="page"] { background: var(--accent); color: var(--bg); }
 
 /* Packages: a menu of the three, which works as a plain disclosure without
    JavaScript; src/site.js closes it on a click outside or Escape. */
@@ -151,6 +165,7 @@ header.site nav > ul > li > a[aria-current="page"], .menu[data-current] summary 
   header.site nav > ul { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 0 0.5rem; font-size: 0.8125rem; }
   header.site nav > ul > li > a, .menu summary { flex-direction: column; gap: 0.2rem; }
   header.site nav .icon:not(.caret) { width: 1.5rem; height: 1.5rem; }
+  header.site nav a.showcase { margin: -0.3rem 0; padding: 0.3rem 0.55rem; border-radius: 10px; }
   header.site a.github { padding: 0.4rem 0.8rem; font-size: 0.875rem; }
 }
 

@@ -16,7 +16,7 @@ const icon = (d) => `<svg class="icon" aria-hidden="true" focusable="false" view
 // The header's links. The three packages share one menu; each package's
 // changelog counts as part of its package.
 const NAV = [
-  { label: 'Showcase', icon: STOREFRONT, url: '/showcase/' },
+  { label: 'Showcase', icon: STOREFRONT, url: '/showcase/', className: 'showcase' },
   { label: 'Protocol', icon: PLUGS_CONNECTED, url: '/protocol/' },
   {
     label: 'Packages',
@@ -36,7 +36,8 @@ const current = (on) => (on ? ' aria-current="page"' : '');
 function navHtml(url) {
   return NAV.map((item) => {
     const label = `${icon(item.icon)}<span>${item.label}</span>`;
-    if (!item.items) return `<li><a href="${item.url}"${current(isAt(item, url))}>${label}</a></li>`;
+    const cls = item.className ? ` class="${item.className}"` : '';
+    if (!item.items) return `<li><a${cls} href="${item.url}"${current(isAt(item, url))}>${label}</a></li>`;
     const links = item.items
       .map((sub) => `<li><a href="${sub.url}"${current(isAt(sub, url))}>${sub.label}</a></li>`)
       .join('');
