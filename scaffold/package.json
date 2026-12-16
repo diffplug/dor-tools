@@ -1,6 +1,6 @@
 {
   "name": "@dor-tools/scaffold",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Helpers for building a Dor Tool: the capability server, the save relay, and the page theme.",
   "license": "MIT",
   "repository": {

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-15
+
 ### Added
 
 - `open` gains an optional `slot`: with `place: "preview"`, the name of the preview pane to use, so a host can keep more than one. A host that knows it refuses an `open` whose `slot` is invalid, on any `place`; a host that does not know it ignores it and uses its one preview pane.
