@@ -42,6 +42,11 @@ const notFound = {
   description: 'Page not found',
 };
 writeFileSync(path.join(out, '404.html'), pageHtml(notFound, docs[0].title.text));
+// Each image a page shows, served from its own path in the repository.
+for (const file of new Set(docs.flatMap((doc) => [...doc.assets]))) {
+  mkdirSync(path.join(out, path.dirname(file)), { recursive: true });
+  copyFileSync(path.join(root, file), path.join(out, file));
+}
 copyFileSync(path.join(here, 'src', 'style.css'), path.join(out, 'style.css'));
 copyFileSync(path.join(here, 'src', 'dor-tools.webp'), path.join(out, 'dor-tools.webp'));
 writeFileSync(path.join(out, 'favicon.svg'), FAVICON_SVG);
