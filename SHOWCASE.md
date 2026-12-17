@@ -6,6 +6,19 @@ A Tool is a command that runs on your machine. Being listed here is not a review
 
 ## Tools
 
+### [dor-ttt](https://github.com/diffplug/dor-ttt/tree/HEAD/dor-tools/ttt)
+
+*T3 Code's threads, as Dormouse panes*
+
+![T3 Code's thread list on its own as a sidebar: four threads across two projects, each marked Done](showcase/dor-ttt/1-sidebar.webp)
+![One T3 Code thread in its own pane: the agent's reply with a code sample and a table of its steps, and the message box below](showcase/dor-ttt/2-thread.webp)
+
+Added 2026-12-16 · By [DiffPlug](https://github.com/diffplug) · [Source](https://github.com/diffplug/dor-ttt) · MIT
+
+Run T3 Code's agent threads from Dormouse. Pin the thread list as your sidebar. Picking a thread opens it in a pane in the Workspace that holds its code, or brings back the pane that already shows it, and you start and continue threads there. An unofficial fork of T3 Code, not affiliated with T3 Tools, Inc.
+
+**Needs:** T3 Code running, with its `t3` command, and Node.js 24 with pnpm to build it.
+
 ### [Selfie](https://selfie.dev/)
 
 *Storybook snapshots and diffs, local or remote*

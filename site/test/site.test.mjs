@@ -120,13 +120,13 @@ test('every showcase entry gives its facts, newest first', () => {
 
 test('each showcase entry shows its tagline on its name\'s line', () => {
   const groups = [...read('/showcase/').matchAll(/<hgroup><h3 id="[^"]+"><a href="https:\/\/[^"]+">([^<]+)<\/a><a class="anchor"[^>]*><\/a><\/h3><p class="subtitle"><em>[^<]+<\/em><\/p><\/hgroup>/g)];
-  assert.deepEqual(groups.map((m) => m[1]), ['Selfie', 'priδm', 'dor-blyg']);
+  assert.deepEqual(groups.map((m) => m[1]), ['dor-ttt', 'Selfie', 'priδm', 'dor-blyg']);
 });
 
 test('a paragraph of screenshots becomes a row of them, each served with its size', () => {
   const html = read('/showcase/');
   const rows = [...html.matchAll(/<div class="shots"><div class="shots-track" role="region" aria-label="Screenshots of ([^"]+)" tabindex="0">([\s\S]*?)<\/div><div class="shots-foot">(<p>Added [^<]*[\s\S]*?<\/p>)(<div class="shots-nav" hidden>[\s\S]*?<\/div>)?<\/div><\/div>/g)];
-  assert.deepEqual(rows.map((m) => m[1]), ['Selfie', 'priδm', 'dor-blyg']);
+  assert.deepEqual(rows.map((m) => m[1]), ['dor-ttt', 'Selfie', 'priδm', 'dor-blyg']);
   for (const [, name, track, , nav] of rows) {
     const shots = [...track.matchAll(/<a class="shot( tall)?" href="([^"]+)"><img src="([^"]+)" alt="([^"]+)" width="(\d+)" height="(\d+)" loading="lazy" decoding="async"><\/a>/g)];
     assert.equal(shots.length, (track.match(/<img /g) ?? []).length, `${name}: every image is a linked shot`);
