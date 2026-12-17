@@ -154,6 +154,8 @@ body .mdxeditor-source-editor .cm-scroller{line-height:1.35}
 @media (hover:hover) and (pointer:fine){.md-image-edit:hover{color:var(--baseTextContrast)}}
 .md-image-edit svg{display:block}
 .md-image-edit:focus-visible{outline:1px solid var(--vscode-focusBorder,Highlight)}
+/* Image and code block toolbars cover their corner, so they show only on hover, on focus, or with the language menu open (always, on touch). */
+@media (hover:hover) and (pointer:fine){.prose :is([data-editor-block-type=image],[class*=codeMirrorWrapper]):not(:hover,:focus-within)>:is(.md-image-toolbar,[class*=codeMirrorToolbar]):not(:has([data-state=open])){opacity:0}}
 
 /* MDXEditor's image dialog: under reduced motion it fades in without its rise and zoom. */
 @media (prefers-reduced-motion:reduce){body .mdxeditor-popup-container [class*=ialogContent_]{animation-name:dor-fade}}

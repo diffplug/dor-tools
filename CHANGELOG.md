@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 
 ## [Unreleased]
 
+### Changed
+
+- `@dor-tools/suite`: in Markdown, an image's or code block's toolbar shows only on hover or focus, so it no longer covers the image or code.
+
 ## [1.0.1] - 2026-12-15
 
 ### Changed
