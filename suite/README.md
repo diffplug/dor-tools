@@ -44,4 +44,4 @@ open:
 
 The first matching rule wins. A file or folder no rule matches still opens in the bundled built-in, and `dor open --tool builtin:file <file>` picks the bundled one by name; `dor open --tool code <file>` picks your copy. Imports need no approval. `dor tool --list` shows what resolved.
 
-What still differs from the bundled Tools is listed in Dormouse's [`docs/specs/dor-tools-suite.md`](https://github.com/diffplug/dormouse/blob/main/docs/specs/dor-tools-suite.md) under `## Future`.
+Two things still differ from the bundled Tools: a link in your `code` to an HTML or SVG page asks before it opens, as it does under every Tool but `builtin:code` and `builtin:folder`, and a file that fails to open shows Dormouse's own error page, not one from your clone. In Dormouse, **Improve this Tool** on a built-in gives an agent these steps.
