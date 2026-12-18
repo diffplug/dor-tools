@@ -288,14 +288,6 @@ const SCRIPT = `(function () {
     sent.then(function (result) { if (mine === sequence) status.textContent = result.ok ? '' : result.error; });
   }
 
-  // Hands a row, or the root, to the system's file manager or default app.
-  function system(node, reveal) {
-    var mine = ++sequence;
-    request('system', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: node.path, reveal: reveal }) })
-      .catch(function (error) { return { ok: false, error: error.message }; })
-      .then(function (result) { if (mine === sequence) status.textContent = result.ok ? '' : result.error; });
-  }
-
   // The context menu for a row, or for the root from the empty space below the rows.
   function closeMenu(refocus) {
     if (menu.hidden) return;
@@ -305,8 +297,8 @@ const SCRIPT = `(function () {
   }
   function openMenu(node, x, y) {
     var items = node.kind === 'file'
-      ? [['Open with Default App', false], ['Reveal in ' + manager, true]]
-      : [['Open in ' + manager, false]];
+      ? [['Open with Default App', 'system'], ['Reveal in ' + manager, 'reveal']]
+      : [['Open in ' + manager, 'system']];
     menu.textContent = '';
     items.forEach(function (item) {
       var button = document.createElement('button');
@@ -314,7 +306,7 @@ const SCRIPT = `(function () {
       button.setAttribute('role', 'menuitem');
       button.setAttribute('tabindex', '-1');
       button.textContent = item[0];
-      button.addEventListener('click', function () { closeMenu(true); system(node, item[1]); });
+      button.addEventListener('click', function () { closeMenu(true); send(item[1], node); });
       menu.appendChild(button);
     });
     menu.setAttribute('aria-label', node === root ? 'Folder' : node.name);
@@ -360,7 +352,6 @@ const SCRIPT = `(function () {
   }
 
   function nodeAt(target) {
-    if (target === tree) return null;
     var li = target.closest ? target.closest('li[role="treeitem"]') : null;
     return li ? nodes.get(li) : null;
   }
@@ -399,10 +390,10 @@ const SCRIPT = `(function () {
     event.preventDefault();
     if (next) next.focus();
   });
-  menu.addEventListener('mousemove', function (event) {
+  menu.addEventListener('mouseover', function (event) {
     if (event.target.getAttribute && event.target.getAttribute('role') === 'menuitem') event.target.focus();
   });
-  document.addEventListener('mousedown', function (event) { if (!menu.contains(event.target)) closeMenu(false); }, true);
+  document.addEventListener('mousedown', function (event) { if (!menu.hidden && !menu.contains(event.target)) closeMenu(false); }, true);
   tree.addEventListener('scroll', function () { closeMenu(false); });
   addEventListener('blur', function () { closeMenu(false); });
   addEventListener('resize', function () { closeMenu(false); });
@@ -466,7 +457,7 @@ const SCRIPT = `(function () {
 /** The folder viewer's one page. Entry names reach the DOM only through
  * `textContent`; the root's path and the file manager's name are escaped into
  * the markup. */
-export function folderViewerPage(root: string, fileManager = 'File Manager'): string {
+export function folderViewerPage(root: string, fileManager: string): string {
   const name = escapeHtml(viewerTitle(root));
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${name}</title><style>${STYLE}</style><link rel="stylesheet" href="assets/tooltip.css"></head>`
     + `<body><header><span id="root" data-tip-text="${escapeHtml(root)}">${name}</span>`

@@ -113,7 +113,7 @@ export function folderDehydrateSequence(state: FolderViewState, key: string): st
 /** One Tool process lists one canonical root, a directory at a time, and never
  * serves file contents, only its page and the shipped tooltip (`assets/`):
  * select and activate hand a path to `open`, and the context menu's `system`
- * hands one, the root included, to `systemOpen`. Its view starts from the state
+ * and `reveal` hand one, the root included, to `systemOpen`. Its view starts from the state
  * the host handed its page's first request, and follows what the page reports. */
 export async function startFolderViewer(
   input: string,
@@ -206,17 +206,11 @@ export async function startFolderViewer(
     return { entries, truncated };
   }
 
+  /** The body's `path`, where `""` names the root. */
   async function requestedPath(req: IncomingMessage): Promise<string> {
     const path = (await readJsonBody(req, FOLDER_BODY_LIMIT) as { path?: unknown } | null)?.path;
-    if (typeof path !== 'string' || !path) throw new HttpError(400);
+    if (typeof path !== 'string') throw new HttpError(400);
     return path;
-  }
-
-  /** `{path, reveal}` for the context menu, where `""` names the root. */
-  async function systemRequest(req: IncomingMessage): Promise<{ path: string; reveal: boolean }> {
-    const body = await readJsonBody(req, FOLDER_BODY_LIMIT) as { path?: unknown; reveal?: unknown } | null;
-    if (typeof body?.path !== 'string' || (body.reveal !== undefined && typeof body.reveal !== 'boolean')) throw new HttpError(400);
-    return { path: body.path, reveal: body.reveal === true };
   }
 
   const viewer = await startToolServer({ csp: FOLDER_CSP, post: true, unavailable: 'Folder viewer unavailable',
@@ -226,13 +220,14 @@ export async function startFolderViewer(
       if (req.method === 'POST' && name === 'state') {
         view = readFolderViewState(await readJsonBody(req, FOLDER_BODY_LIMIT)) ?? view;
         reply(res, 200, '{"ok":true}', 'application/json');
-      } else if (req.method === 'POST' && name === 'system') {
-        const { path, reveal } = await systemRequest(req);
-        const target = await existingInside(path);
-        reply(res, 200, JSON.stringify(await systemOpen(target, reveal)), 'application/json');
+      } else if (req.method === 'POST' && (name === 'system' || name === 'reveal')) {
+        const target = await existingInside(await requestedPath(req));
+        reply(res, 200, JSON.stringify(await systemOpen(target, name === 'reveal')), 'application/json');
       } else if (req.method === 'POST') {
         if (name !== 'select' && name !== 'activate') throw new HttpError(404);
-        const target = await existingInside(await requestedPath(req));
+        const path = await requestedPath(req);
+        if (!path) throw new HttpError(400);
+        const target = await existingInside(path);
         reply(res, 200, JSON.stringify(await open(target, name === 'select')), 'application/json');
       } else if (name === 'state') {
         reply(res, 200, JSON.stringify(view), 'application/json');

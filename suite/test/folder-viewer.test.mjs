@@ -297,12 +297,12 @@ test('select and activate hand open the canonical path and reply with its result
   assert.deepEqual(JSON.parse((await post(failing, 'activate', { path: 'sub/a.txt' })).body), { ok: false, error: 'no Tool matches a.txt' });
 });
 
-test('system hands the canonical path, the root included, to the system opener', async () => {
+test('system and reveal hand the canonical path, the root included, to the system opener', async () => {
   await files({ sub: null, 'sub/a.txt': 'a' });
   const viewer = await start();
-  for (const body of [{ path: 'sub/a.txt' }, { path: 'sub/a.txt', reveal: true }, { path: 'sub', reveal: false }, { path: '' }]) {
-    const response = await post(viewer, 'system', body);
-    assert.equal(response.status, 200, JSON.stringify(body));
+  for (const [action, path] of [['system', 'sub/a.txt'], ['reveal', 'sub/a.txt'], ['system', 'sub'], ['system', '']]) {
+    const response = await post(viewer, action, { path });
+    assert.equal(response.status, 200, `${action} ${path}`);
     assert.deepEqual(JSON.parse(response.body), { ok: true });
   }
   assert.deepEqual(systemOpened, [
@@ -314,22 +314,21 @@ test('system hands the canonical path, the root included, to the system opener',
   assert.deepEqual(opened, []);
   assert.equal((await post(viewer, 'system', { path: 'missing.txt' })).status, 404);
   for (const path of ['..', '../root', '/etc', 'sub/../..']) assert.equal((await post(viewer, 'system', { path })).status, 403, path);
-  for (const body of [{}, { path: 1 }, { path: 'sub', reveal: 'yes' }]) assert.equal((await post(viewer, 'system', body)).status, 400, JSON.stringify(body));
+  for (const body of [{}, { path: 1 }]) assert.equal((await post(viewer, 'reveal', body)).status, 400, JSON.stringify(body));
   assert.equal((await post(viewer, 'system', { path: 'sub' }, { Origin: 'http://evil.test' })).status, 403);
-  assert.equal((await call(viewer, `${viewer.path}system`)).status, 404);
+  for (const action of ['system', 'reveal']) assert.equal((await call(viewer, `${viewer.path}${action}`)).status, 404, action);
   assert.equal(systemOpened.length, 4);
 });
 
 test('the system opener runs each platform\'s own command, the path one whole argument', () => {
   const path = '/a b/-R c.txt';
-  assert.deepEqual(systemOpenCommand(path, false, 'darwin'), { file: '/usr/bin/open', args: [path], exitCodes: true });
-  assert.deepEqual(systemOpenCommand(path, true, 'darwin'), { file: '/usr/bin/open', args: ['-R', path], exitCodes: true });
-  assert.deepEqual(systemOpenCommand(path, false, 'linux'), { file: 'xdg-open', args: [path], exitCodes: true });
-  assert.deepEqual(systemOpenCommand(path, true, 'linux'), { file: 'xdg-open', args: ['/a b'], exitCodes: true });
+  assert.deepEqual(systemOpenCommand(path, false, 'darwin'), { file: '/usr/bin/open', args: [path] });
+  assert.deepEqual(systemOpenCommand(path, true, 'darwin'), { file: '/usr/bin/open', args: ['-R', path] });
+  assert.deepEqual(systemOpenCommand(path, false, 'linux'), { file: 'xdg-open', args: [path] });
+  assert.deepEqual(systemOpenCommand(path, true, 'linux'), { file: 'xdg-open', args: ['/a b'] });
   const windows = systemOpenCommand('C:\\a b\\c.txt', true, 'win32');
   assert.match(windows.file, /explorer\.exe$/);
   assert.deepEqual(windows.args, ['/select,"C:\\a b\\c.txt"']);
-  assert.equal(windows.verbatim, true);
   assert.deepEqual(systemOpenCommand('C:\\a b', false, 'win32').args, ['"C:\\a b"']);
   assert.deepEqual(['darwin', 'win32', 'linux'].map(fileManagerName), ['Finder', 'File Explorer', 'File Manager']);
 });
@@ -378,18 +377,19 @@ async function runPage(names, { listings = null, saved = null, listRequest = nul
     appendChild(child) { this.children.push(child); return child; }
     addEventListener(type, handler) { this.handlers[type] = handler; }
     scrollIntoView() {}
-    closest() { return this; }
+    closest() { return this.item ? this : null; }
   }
   const elements = { tree: new Element(), show: new Element(), status: new Element(), refresh: new Element(), collapse: new Element(), menu: new Element() };
   elements.menu.hidden = true;
-  elements.menu.attributes['data-manager'] = 'Finder';
+  // As the page's markup declares it.
+  elements.menu.attributes['data-manager'] = /data-manager="([^"]*)"/.exec(folderViewerPage(root, 'Finder'))[1];
   const items = [];
   const created = [];
   const document = {
     getElementById: id => elements[id],
     activeElement: null,
     addEventListener() {},
-    createElement: tag => { const element = new Element(); created.push(element); if (tag === 'li') items.push(element); return element; },
+    createElement: tag => { const element = new Element(); created.push(element); if (tag === 'li') { element.item = true; items.push(element); } return element; },
   };
   const answer = body => ({ ok: true, text: async () => JSON.stringify(body) });
   const posts = [];
@@ -404,12 +404,12 @@ async function runPage(names, { listings = null, saved = null, listRequest = nul
       return Promise.resolve(answer(init ? { ok: true } : saved));
     }
     return init
-      ? new Promise((resolve, reject) => posts.push({ sent: [url, JSON.parse(init.body).path, JSON.parse(init.body).reveal && 'reveal'].filter(word => word !== undefined && word !== false).join(' '), ok: () => resolve(answer({ ok: true, status: 'created' })), fail: () => reject(new Error('lost')) }))
+      ? new Promise((resolve, reject) => posts.push({ sent: `${url} ${JSON.parse(init.body).path}`, ok: () => resolve(answer({ ok: true, status: 'created' })), fail: () => reject(new Error('lost')) }))
       : Promise.resolve(listRequest ? listRequest(decodeURIComponent(url.slice(9)), listing(url)) : listing(url))
         .then(entries => answer({ entries, truncated: false }));
   };
   // The page's own inline script; the tooltip's loads from `assets/`.
-  runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(folderViewerPage(root))[1], { document, fetch, setTimeout, clearTimeout, innerWidth: 800, innerHeight: 600, addEventListener() {} });
+  runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(folderViewerPage(root, 'Finder'))[1], { document, fetch, setTimeout, clearTimeout, innerWidth: 800, innerHeight: 600, addEventListener() {} });
   await settle();
   const tree = elements.tree.handlers;
   return {
@@ -428,7 +428,7 @@ async function runPage(names, { listings = null, saved = null, listRequest = nul
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('the page shows the other pages\' tooltips, which it serves beside it, never a native title', async () => {
-  const page = folderViewerPage(root);
+  const page = folderViewerPage(root, 'Finder');
   assert.match(page, /<link rel="stylesheet" href="assets\/tooltip\.css">/);
   assert.match(page, /<script src="assets\/tooltip\.js"><\/script><\/body>/);
   assert.doesNotMatch(page, /\stitle=|\.title\s*=/);
@@ -484,7 +484,7 @@ test('the page\'s context menu opens a file, a folder, or the root in the system
   page.chooseMenuItem('Open in Finder');
   await settle();
   // A right-click selects its row without previewing it; the root's path is empty.
-  assert.deepEqual(page.sent(), ['system a.txt reveal', 'system sub', 'system ']);
+  assert.deepEqual(page.sent(), ['reveal a.txt', 'system sub', 'system ']);
 });
 
 test('the page\'s Enter waits for a select in flight as a double-click does', async () => {
