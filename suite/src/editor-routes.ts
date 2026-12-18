@@ -89,7 +89,7 @@ function readReading(value: string | null): Reading {
   return { ...position && { position }, ...held?.fragment !== undefined && { fragment: held.fragment } };
 }
 
-/** The editor `builtin:file` or `builtin:code` opens for a file in `format`,
+/** The editor a built-in opens for a file in `format`,
  * whose `imageEditability` is `image` when it is a PNG or JPEG; null when it
  * only views it, as it does an image `image` leaves view-only, which streams
  * instead. */

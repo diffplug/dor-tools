@@ -32,7 +32,7 @@ Dormouse asks once whether to allow this project's file, then opens a pane showi
 
 ## 2. Change a built-in Tool
 
-Dormouse opens files and folders in its own Tools: a file viewer with text, Markdown, and image editors, a code editor, and a folder view. Their source is [`suite/`](suite/README.md). Build a copy, import it into your user file, and add rules for which files open in it. The bundled Tools stay the default for everything else, and stay available by name.
+Dormouse opens files and folders in its own Tools: a Markdown editor, an image viewer and editor, an HTML preview, a media player, a code editor, and a folder view. Their source is [`suite/`](suite/README.md). Build a copy, import the Tool you are changing into your user file, and add a rule for which files open in it. The bundled Tools stay the default for everything else, and stay available by name.
 
 [`suite/README.md`](suite/README.md) has the steps.
 
@@ -120,7 +120,7 @@ The [Tool showcase](SHOWCASE.md) lists Tools people have made. [Add yours](SHOWC
 | - | - | - |
 | [`@dor-tools/api`](https://www.npmjs.com/package/@dor-tools/api) | [`api/`](api/README.md) | The Tool protocol (OSC 367), for Tools and for the hosts that run them. No runtime dependencies. |
 | [`@dor-tools/scaffold`](https://www.npmjs.com/package/@dor-tools/scaffold) | [`scaffold/`](scaffold/README.md) | Helpers for building a Tool on `api`: the loopback server under a capability URL, the save relay, the page's theme. Depends only on `api`. |
-| [`@dor-tools/suite`](https://www.npmjs.com/package/@dor-tools/suite) | [`suite/`](suite/README.md) | The file, code, and folder Tools that Dormouse bundles as `builtin:file`, `builtin:code`, and `builtin:folder`, built on `scaffold`. |
+| [`@dor-tools/suite`](https://www.npmjs.com/package/@dor-tools/suite) | [`suite/`](suite/README.md) | The Tools that Dormouse bundles as `builtin:markdown`, `builtin:image`, `builtin:html`, `builtin:media`, `builtin:code`, and `builtin:folder`, built on `scaffold`. |
 
 Each builds on the one above it, and each is published to npm under `@dor-tools`. They follow [semantic versioning](https://semver.org). `api` carries the protocol's version and has [its own changelog](api/CHANGELOG.md); `scaffold` and `suite` share a version and [a changelog](CHANGELOG.md).
 

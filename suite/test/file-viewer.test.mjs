@@ -13,7 +13,7 @@ import { HOST_ENV, RUN_KEY, TERMINAL_TO_STDOUT, unkeyed } from './run-key.mjs';
 import { startFileViewer } from '../dist/file-viewer.js';
 import { startFolderViewer } from '../dist/folder-viewer.js';
 import { toolAnnouncement } from '@dor-tools/scaffold/shared';
-import { builtinHandler, fileViewerFormat, viewerTitle } from '../dist/file-viewer-format.js';
+import { BUILTIN_HANDLERS, builtinHandler, builtinsFor, fileViewerFormat, viewerTitle } from '../dist/file-viewer-format.js';
 
 let root;
 const viewers = [];
@@ -125,19 +125,23 @@ test('builtin:code opens Markdown, HTML, and SVG as source in Monaco, and refuse
     const raw = await get(viewer, viewer.path.replace(/view$/, `file/${name}`));
     assert.equal(raw.status, 200);
     assert.match(raw.headers['content-type'], /^text\/plain/);
-    // The Markdown editor's image routes belong to builtin:file.
+    // The Markdown editor's image routes belong to builtin:markdown.
     assert.equal((await get(viewer, viewer.path.replace(/view$/, 'images/a.png'))).status, 404);
   }
   await writeFile(join(root, 'a.png'), 'png');
   await assert.rejects(startFileViewer(join(root, 'a.png'), { formatOf: code.format }), /unsupported/);
 });
 
-test('builtin:code is an alternative only where it differs from builtin:file', () => {
-  assert.deepEqual(['a.md', 'a.html', 'a.svg', 'a.ts', 'a.png', 'a.pdf'].map(code.offered), [true, true, true, false, false, false]);
-  assert.equal(code.format('a.png'), null);
-  assert.deepEqual(['a.md', 'a.ts', 'a.html', 'a.png', 'a.mp4'].map(builtinHandler('tool', 'builtin:file').describe),
-    ['Markdown editor', 'code editor', 'HTML preview', 'image viewer and editor', 'media player']);
-  assert.equal(builtinHandler('tool', 'builtin:file').describe('a.gif'), 'image viewer');
+test('a file opens by default in the first built-in that supports it, and is offered every one that does', () => {
+  const names = ['a.md', 'a.png', 'a.gif', 'a.svg', 'a.html', 'a.mp4', 'a.ogg', 'a.ts', 'README', 'a.woff2', 'a.pdf'];
+  assert.deepEqual(names.map(name => builtinsFor(name, false)[0]?.tool), ['builtin:markdown', 'builtin:image', 'builtin:image', 'builtin:image',
+    'builtin:html', 'builtin:media', 'builtin:media', 'builtin:code', 'builtin:code', undefined, undefined]);
+  assert.deepEqual(builtinsFor('docs', true).map(handler => handler.tool), ['builtin:folder']);
+  const offered = name => builtinsFor(name, false).map(handler => handler.tool);
+  assert.deepEqual(['a.md', 'a.html', 'a.svg', 'a.png', 'a.ts'].map(offered), [['builtin:markdown', 'builtin:code'], ['builtin:html', 'builtin:code'],
+    ['builtin:image', 'builtin:code'], ['builtin:image'], ['builtin:code']]);
+  const image = builtinHandler('tool', 'builtin:image');
+  assert.deepEqual(['a.png', 'a.gif'].map(image.describe), ['image viewer and editor', 'image viewer']);
 });
 
 test('known formats override source-name heuristics, PDFs never preview, and prototype keys are not formats', () => {
@@ -155,11 +159,9 @@ test('known formats override source-name heuristics, PDFs never preview, and pro
   assert.equal(fileViewerFormat('file.constructor'), null);
 });
 
-test('builtin:file opens no font, which an HTML document it previews may still load', async () => {
-  const file = builtinHandler('tool', 'builtin:file');
+test('no built-in opens a font, which an HTML document it previews may still load', async () => {
   for (const name of ['a.woff', 'a.woff2', 'a.ttf', 'a.otf']) {
-    assert.equal(file.format(name), null, name);
-    assert.equal(file.offered(name), false, name);
+    for (const handler of BUILTIN_HANDLERS) assert.equal(handler.format(name), null, `${handler.tool} ${name}`);
   }
   await writeFile(join(root, 'a.woff2'), 'font');
   const viewer = await start('page.html', '<style>@font-face { font-family: x; src: url(a.woff2) }</style>');

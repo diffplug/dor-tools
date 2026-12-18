@@ -36,7 +36,7 @@ A Dor Tool is just a command. Dormouse runs it in a pane that is a terminal and 
 - Images come only from files in the repository, each under 300 KB, with alt text; the build fails any other. In the showcase, each entry may have up to four screenshots in `showcase/<tool>/`, shown as a row to scroll through. The images are real views of each Tool, or fixtures for it, never mockups.
 - The site follows the reader's light or dark scheme. Mermaid diagrams read the same color tokens as the page.
 - The current build serves only same-origin assets under a strict CSP. That is the current state, not a confirmed commitment.
-- Terminology: a **Tool** (capitalized) is an entry under `tools:` in a `dormouse.yml`. **Dormouse** is the host. The **user file** is `~/.config/dormouse/dormouse.yml`. The bundled Tools are `builtin:file`, `builtin:code`, and `builtin:folder`.
+- Terminology: a **Tool** (capitalized) is an entry under `tools:` in a `dormouse.yml`. **Dormouse** is the host. The **user file** is `~/.config/dormouse/dormouse.yml`. The bundled Tools are `builtin:markdown`, `builtin:image`, `builtin:html`, `builtin:media`, `builtin:code`, and `builtin:folder`.
 
 ## Brand Commitments
 
