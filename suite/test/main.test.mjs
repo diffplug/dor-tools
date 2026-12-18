@@ -34,7 +34,7 @@ async function announce(args) {
 }
 
 for (const [kind, name, make] of [
-  ['file', 'notes.md', path => writeFile(path, '# Notes\n')],
+  ['markdown', 'notes.md', path => writeFile(path, '# Notes\n')],
   ['code', 'page.html', path => writeFile(path, '<p>hi</p>\n')],
   ['folder', 'docs', path => mkdir(path)],
 ]) {
@@ -58,7 +58,7 @@ for (const [kind, name, make] of [
 test('a path the host would refuse goes unlisted, and its viewer still serves', { timeout: 20_000, skip: process.platform === 'win32' ? 'no control character in a Windows name' : false }, async () => {
   const target = join(base, 'a\nb.txt');
   await writeFile(target, 'text\n');
-  const { child, exited, serve, output } = await announce(['file', target]);
+  const { child, exited, serve, output } = await announce(['code', target]);
   try {
     assert.equal((await fetch(`http://127.0.0.1:${serve.port}${serve.path}`)).status, 200);
     child.kill('SIGINT');
@@ -72,6 +72,6 @@ test('wrong arguments print a usage line and exit non-zero', () => {
     const result = spawnSync(process.execPath, [main, ...args], { encoding: 'utf8', timeout: 5_000 });
     assert.equal(result.status, 2);
     assert.equal(result.stdout, '');
-    assert.match(result.stderr, /^usage: node dist\/main\.js <file\|code\|folder> <target>\n$/);
+    assert.match(result.stderr, /^usage: node dist\/main\.js <markdown\|image\|html\|media\|code\|folder> <target>\n$/);
   }
 });

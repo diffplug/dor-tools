@@ -217,7 +217,7 @@ export function tellOpen(path: string): void {
   try { tellHost(key => filesSequence({ files: [{ path }] }, key)); } catch { /* unlisted */ }
 }
 
-/** The `dor __view-file <file>` entry, and `__view-code`'s: starts the viewer,
+/** The entry of every `dor __view-<kind> <file>` but `__view-folder`: starts the viewer,
  * which outlives the call, and tells the host its title and OSC 367
  * announcement (`announceTool`). It is safe to stop: a Markdown document's
  * reading position is its payload, read back from the `rehydrate` parameter of

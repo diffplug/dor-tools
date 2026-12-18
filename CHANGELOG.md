@@ -1,6 +1,6 @@
 # Scaffold and suite changelog
 
-All notable changes to `@dor-tools/scaffold`, the helpers for building a Tool, and `@dor-tools/suite`, the file, code, and folder Tools. They share one version. The protocol and `@dor-tools/api` have [their own changelog](api/CHANGELOG.md).
+All notable changes to `@dor-tools/scaffold`, the helpers for building a Tool, and `@dor-tools/suite`, the built-in Tools. They share one version. The protocol and `@dor-tools/api` have [their own changelog](api/CHANGELOG.md).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and the version follows [semantic versioning](https://semver.org).
 
@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 
 ### Changed
 
+- `@dor-tools/suite`: the file Tool is split into one Tool per kind of file: `markdown`, `image`, `html`, and `media`, beside `code` and `folder`, so a copy can replace one without the others. Plain text and source now open in `code`. `dormouse.yml` declares the six, and `file` is gone; rename an import or rule that names it.
 - `@dor-tools/suite`: in Markdown, an image's or code block's toolbar shows only on hover or focus, so it no longer covers the image or code.
 
 ## [1.0.1] - 2026-12-15

@@ -52,33 +52,29 @@ function codeFormat(path: string): FileFormat | null {
   return format && (format.text || /^text\/|^image\/svg\+xml$/.test(format.mime)) ? { mime: 'text/plain; charset=utf-8', text: true } : null;
 }
 
-/** What `builtin:file` opens: every viewer format but fonts, which it serves
- * only as an HTML document's dependencies, since a frame shows nothing of one. */
-function documentFormat(path: string): FileFormat | null {
-  const format = fileViewerFormat(path);
-  return format && !format.mime.startsWith('font/') ? format : null;
+/** The viewer formats `test` admits. */
+function formatWhere(test: (format: FileFormat) => boolean): (path: string) => FileFormat | null {
+  return path => { const format = fileViewerFormat(path); return format && test(format) ? format : null; };
 }
 
-function describeFile(path: string): string {
-  const format = documentFormat(path);
-  if (!format) return 'file viewer (unsupported format)';
-  if (format.markdown) return 'Markdown editor';
-  if (format.text) return 'code editor';
-  if (format.mime.startsWith('text/html')) return 'HTML preview';
-  if (format.mime.startsWith('image/')) return editableImageType(path) ? 'image viewer and editor' : 'image viewer';
-  if (/^(audio|video)\//.test(format.mime)) return 'media player';
-  return 'file viewer';
+/** A built-in that opens files, offered wherever it supports the file. */
+function fileHandler(name: string, editor: boolean, format: (path: string) => FileFormat | null, describe: (path: string) => string): BuiltinHandler {
+  return { tool: `builtin:${name}`, opens: 'file', kind: name, argv: `__view-${name}`, editor, format, offered: path => format(path) !== null, describe };
 }
 
-/** Defaults first: `builtin:file` for files, `builtin:folder` for folders. */
+/** In default order: a file opens, when no rule matches, with the first that
+ * supports it, so `builtin:code` takes only the text the others leave. Fonts
+ * open with none; a page serves them only as an HTML document's dependencies,
+ * since a frame shows nothing of one. */
 export const BUILTIN_HANDLERS: readonly BuiltinHandler[] = [
-  { tool: 'builtin:file', opens: 'file', kind: 'file', argv: '__view-file', editor: true,
-    format: documentFormat, offered: path => documentFormat(path) !== null, describe: describeFile },
-  // Markdown, HTML, and SVG as source (docs/specs/dor-tools-suite.md -> Code
-  // editor); every other text format already opens in Monaco under builtin:file.
-  { tool: 'builtin:code', opens: 'file', kind: 'code', argv: '__view-code', editor: true,
-    format: codeFormat, offered: path => { const format = fileViewerFormat(path); return codeFormat(path) !== null && !!(format?.markdown || !format?.text); },
-    describe: () => 'code editor (source)' },
+  fileHandler('markdown', true, formatWhere(format => !!format.markdown), () => 'Markdown editor'),
+  // SVG included, served as its own document like HTML.
+  fileHandler('image', true, formatWhere(format => format.mime.startsWith('image/')),
+    path => editableImageType(path) ? 'image viewer and editor' : 'image viewer'),
+  fileHandler('html', false, formatWhere(format => format.mime.startsWith('text/html')), () => 'HTML preview'),
+  fileHandler('media', false, formatWhere(format => /^(audio|video)\//.test(format.mime)), () => 'media player'),
+  // Markdown, HTML, and SVG as source too (docs/specs/dor-tools-suite.md -> Code editor).
+  fileHandler('code', true, codeFormat, () => 'code editor'),
   { tool: 'builtin:folder', opens: 'folder', kind: 'folder', argv: '__view-folder', editor: false,
     format: () => null, offered: () => true, describe: () => 'folder viewer' },
 ];
@@ -88,17 +84,17 @@ export function builtinHandler(by: 'tool' | 'kind' | 'argv', value: unknown): Bu
   return BUILTIN_HANDLERS.find(handler => handler[by] === value);
 }
 
-/** Whether `builtin:file` serves this format as a page that runs the file's
- * own script: HTML, and SVG, which it serves as its own document under the
- * viewer CSP's inline scripts. Everything else it shows inertly or in its own
- * shipped editor. */
+/** Whether a built-in viewer serves this format as a page that runs the file's
+ * own script: HTML, and SVG, which `builtin:image` serves as its own document
+ * under the viewer CSP's inline scripts. Every other format shows inertly or
+ * in its own shipped editor. */
 export function runsOwnScript(format: FileFormat): boolean {
   return !format.text && /^(text\/html|image\/svg\+xml)\b/.test(format.mime);
 }
 
-/** The built-in a folder or a file opens with when no rule matches. */
-export function defaultBuiltin(folder: boolean): BuiltinHandler {
-  return BUILTIN_HANDLERS.find(handler => handler.opens === (folder ? 'folder' : 'file'))!;
+/** The built-in `path` opens with when no rule matches, if any. */
+export function defaultBuiltin(path: string, folder: boolean): BuiltinHandler | undefined {
+  return BUILTIN_HANDLERS.find(handler => handler.opens === (folder ? 'folder' : 'file') && handler.offered(path));
 }
 
 /** A Windows drive's absolute path, `C:\…` or `C:/…`: its `C:` is no URL

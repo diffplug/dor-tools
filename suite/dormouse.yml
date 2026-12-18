@@ -1,17 +1,33 @@
 # The built-in Tools, run from this folder as user Tools; build first (README.md).
+# Each is this folder's copy of the built-in it names: `markdown` of builtin:markdown.
 
 tools:
-  # File viewer with text, Markdown, and image editors: this folder's copy of builtin:file.
-  file:
-    run: [node, $HERE/dist/main.js, file, $TARGET]
+  # Markdown editor.
+  markdown:
+    run: [node, $HERE/dist/main.js, markdown, $TARGET]
     prespawn_dedupe: [$TARGET]
 
-  # Source editor for any text file, Markdown and HTML included: this folder's copy of builtin:code.
+  # Image viewer, with an editor for PNG and JPEG.
+  image:
+    run: [node, $HERE/dist/main.js, image, $TARGET]
+    prespawn_dedupe: [$TARGET]
+
+  # HTML preview.
+  html:
+    run: [node, $HERE/dist/main.js, html, $TARGET]
+    prespawn_dedupe: [$TARGET]
+
+  # Audio and video player.
+  media:
+    run: [node, $HERE/dist/main.js, media, $TARGET]
+    prespawn_dedupe: [$TARGET]
+
+  # Source editor for any text file, Markdown and HTML included.
   code:
     run: [node, $HERE/dist/main.js, code, $TARGET]
     prespawn_dedupe: [$TARGET]
 
-  # Folder viewer listing entry names: this folder's copy of builtin:folder.
+  # Folder viewer listing entry names.
   folder:
     run: [node, $HERE/dist/main.js, folder, $TARGET]
     prespawn_dedupe: [$TARGET]
