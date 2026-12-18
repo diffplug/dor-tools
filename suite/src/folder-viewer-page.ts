@@ -41,6 +41,10 @@ ul{margin:0;padding:0;list-style:none}
 #tree:focus [aria-selected="true"]>.row{outline:1px solid var(--vscode-focusBorder,Highlight);outline-offset:-1px;background:var(--vscode-list-activeSelectionBackground,Highlight);color:var(--vscode-list-activeSelectionForeground,HighlightText)}
 #status{padding:4px 8px;box-shadow:inset 0 1px color-mix(in srgb,currentColor 10%,transparent);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status:empty{display:none}
+#menu{position:fixed;z-index:10;min-width:180px;padding:4px;border-radius:5px;background:var(--vscode-menu-background,Canvas);color:var(--vscode-menu-foreground,CanvasText);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 15%,transparent),0 4px 12px rgba(0,0,0,.25)}
+#menu[hidden]{display:none}
+#menu button{display:flex;width:100%;padding:4px 10px;white-space:nowrap}
+#menu button:focus{outline:none;background:var(--vscode-menu-selectionBackground,Highlight);color:var(--vscode-menu-selectionForeground,HighlightText)}
 `;
 
 // Plain script inside a template literal: no backslashes, backticks, or interpolation.
@@ -51,6 +55,8 @@ const SCRIPT = `(function () {
   var show = document.getElementById('show');
   var showIgnored = true;
   var status = document.getElementById('status');
+  var menu = document.getElementById('menu');
+  var manager = menu.getAttribute('data-manager');
   var root = { path: '', kind: 'dir', level: 0, parent: null, children: [], group: tree, expanded: true, loaded: false };
   var nodes = new WeakMap();
   var selected = null;
@@ -282,6 +288,40 @@ const SCRIPT = `(function () {
     sent.then(function (result) { if (mine === sequence) status.textContent = result.ok ? '' : result.error; });
   }
 
+  // The context menu for a row, or for the root from the empty space below the rows.
+  function closeMenu(refocus) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    menu.textContent = '';
+    if (refocus) tree.focus();
+  }
+  function openMenu(node, x, y) {
+    var items = node.kind === 'file'
+      ? [['Open with Default App', 'system'], ['Reveal in ' + manager, 'reveal']]
+      : [['Open in ' + manager, 'system']];
+    menu.textContent = '';
+    items.forEach(function (item) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'menuitem');
+      button.setAttribute('tabindex', '-1');
+      button.textContent = item[0];
+      button.addEventListener('click', function () { closeMenu(true); send(item[1], node); });
+      menu.appendChild(button);
+    });
+    menu.setAttribute('aria-label', node === root ? 'Folder' : node.name);
+    menu.hidden = false;
+    menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + 'px';
+    menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + 'px';
+    menu.children[0].focus();
+  }
+  function menuTarget(target) {
+    var node = nodeAt(target);
+    if (!node) return root;
+    if (node !== selected) select(node, false);
+    return node;
+  }
+
   // preview: 'now' (a click), 'settle' (arrowing), or false.
   function select(node, preview) {
     clearTimeout(previewTimer);
@@ -329,8 +369,43 @@ const SCRIPT = `(function () {
     select(node, false);
     send('activate', node);
   });
+  // A keyboard opens the menu in keydown, so the contextmenu event it then fires finds it open.
+  tree.addEventListener('contextmenu', function (event) {
+    event.preventDefault();
+    if (!menu.hidden) return;
+    openMenu(menuTarget(event.target), event.clientX, event.clientY);
+  });
+  menu.addEventListener('keydown', function (event) {
+    var buttons = Array.prototype.slice.call(menu.children);
+    var index = buttons.indexOf(document.activeElement);
+    var next = null;
+    switch (event.key) {
+      case 'ArrowDown': next = buttons[(index + 1) % buttons.length]; break;
+      case 'ArrowUp': next = buttons[(index - 1 + buttons.length) % buttons.length]; break;
+      case 'Home': next = buttons[0]; break;
+      case 'End': next = buttons[buttons.length - 1]; break;
+      case 'Escape': case 'Tab': closeMenu(true); break;
+      default: return;
+    }
+    event.preventDefault();
+    if (next) next.focus();
+  });
+  menu.addEventListener('mouseover', function (event) {
+    if (event.target.getAttribute && event.target.getAttribute('role') === 'menuitem') event.target.focus();
+  });
+  document.addEventListener('mousedown', function (event) { if (!menu.hidden && !menu.contains(event.target)) closeMenu(false); }, true);
+  tree.addEventListener('scroll', function () { closeMenu(false); });
+  addEventListener('blur', function () { closeMenu(false); });
+  addEventListener('resize', function () { closeMenu(false); });
   var NAVIGATION = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'ArrowRight', 'ArrowLeft', 'Enter'];
   tree.addEventListener('keydown', function (event) {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      var node = selected && !hidden(selected) ? selected : root;
+      var box = (node === root ? tree : node.row).getBoundingClientRect();
+      openMenu(node, box.left + (node === root ? 8 : 24), node === root ? box.top + 8 : box.bottom);
+      return;
+    }
     if (NAVIGATION.indexOf(event.key) < 0) return;
     var list = rows();
     var index = list.indexOf(selected);
@@ -380,11 +455,12 @@ const SCRIPT = `(function () {
 })();`;
 
 /** The folder viewer's one page. Entry names reach the DOM only through
- * `textContent`; the root's path is escaped into the markup. */
-export function folderViewerPage(root: string): string {
+ * `textContent`; the root's path and the file manager's name are escaped into
+ * the markup. */
+export function folderViewerPage(root: string, fileManager: string): string {
   const name = escapeHtml(viewerTitle(root));
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${name}</title><style>${STYLE}</style><link rel="stylesheet" href="assets/tooltip.css"></head>`
     + `<body><header><span id="root" data-tip-text="${escapeHtml(root)}">${name}</span>`
     + '<button type="button" id="show" aria-pressed="true" data-tip="Show ignored files">Ignored</button><button type="button" id="collapse" aria-label="Collapse all folders" data-tip="Collapse all folders"><svg viewBox="0 0 16 16"><path d="M3 1h11l1 1v10h-1V2H3zM1 4h11l1 1v9l-1 1H1l-1-1V5zm0 1v9h11V5zm2 4V8h7v1z"/></svg></button><button type="button" id="refresh" aria-label="Refresh" data-tip="Refresh"><svg viewBox="0 0 16 16"><path d="M13 2v4H9l1.5-1.5A4.5 4.5 0 1 0 12.4 9h1A5.5 5.5 0 1 1 11.2 3.8z"/></svg></button></header>'
-    + `<ul id="tree" role="tree" tabindex="0" aria-label="${name}"></ul><div id="status" role="status"></div><script>${SCRIPT}</script><script src="assets/tooltip.js"></script></body></html>`;
+    + `<ul id="tree" role="tree" tabindex="0" aria-label="${name}"></ul><div id="status" role="status"></div><div id="menu" role="menu" hidden data-manager="${escapeHtml(fileManager)}"></div><script>${SCRIPT}</script><script src="assets/tooltip.js"></script></body></html>`;
 }

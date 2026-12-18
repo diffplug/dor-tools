@@ -11,6 +11,7 @@ import { readUpTo } from './editable-file.js';
 import { announceTool, isInsideRoot, localRealpath, openRegularFile, readJsonBody, reply, resolveInside, startToolServer, tellHost } from '@dor-tools/scaffold/server';
 import { HttpError, pathSegments } from '@dor-tools/scaffold/shared';
 import { SAMPLE_KEY, viewerTitle } from './file-viewer-format.js';
+import { fileManagerName, systemOpen as defaultSystemOpen, type SystemOpen } from './system-open.js';
 
 /** Entries one listing returns. */
 const ENTRY_LIMIT = 5000;
@@ -111,18 +112,19 @@ export function folderDehydrateSequence(state: FolderViewState, key: string): st
 
 /** One Tool process lists one canonical root, a directory at a time, and never
  * serves file contents, only its page and the shipped tooltip (`assets/`):
- * select and activate hand a path to `open`. Its view starts from the state
+ * select and activate hand a path to `open`, and the context menu's `system`
+ * and `reveal` hand one, the root included, to `systemOpen`. Its view starts from the state
  * the host handed its page's first request, and follows what the page reports. */
 export async function startFolderViewer(
   input: string,
-  { open }: { open: FolderOpen },
+  { open, systemOpen = defaultSystemOpen }: { open: FolderOpen; systemOpen?: SystemOpen },
 ): Promise<{ port: number; path: string; root: string; viewState(): FolderViewState | null; close(): Promise<void> }> {
   let view: FolderViewState | null = null;
   /** Whether the page has been asked for: only its first request carries what the host handed this run. */
   let served = false;
   const { path: root, stats } = await localRealpath(input);
   if (!stats.isDirectory()) throw new Error('not a directory');
-  const page = folderViewerPage(root);
+  const page = folderViewerPage(root, fileManagerName());
 
   /** The canonical path the page-supplied POSIX path `rel` names: it must
    * exist, and be the root or inside it. Every path here resolves through
@@ -204,9 +206,10 @@ export async function startFolderViewer(
     return { entries, truncated };
   }
 
+  /** The body's `path`, where `""` names the root. */
   async function requestedPath(req: IncomingMessage): Promise<string> {
     const path = (await readJsonBody(req, FOLDER_BODY_LIMIT) as { path?: unknown } | null)?.path;
-    if (typeof path !== 'string' || !path) throw new HttpError(400);
+    if (typeof path !== 'string') throw new HttpError(400);
     return path;
   }
 
@@ -217,9 +220,14 @@ export async function startFolderViewer(
       if (req.method === 'POST' && name === 'state') {
         view = readFolderViewState(await readJsonBody(req, FOLDER_BODY_LIMIT)) ?? view;
         reply(res, 200, '{"ok":true}', 'application/json');
+      } else if (req.method === 'POST' && (name === 'system' || name === 'reveal')) {
+        const target = await existingInside(await requestedPath(req));
+        reply(res, 200, JSON.stringify(await systemOpen(target, name === 'reveal')), 'application/json');
       } else if (req.method === 'POST') {
         if (name !== 'select' && name !== 'activate') throw new HttpError(404);
-        const target = await existingInside(await requestedPath(req));
+        const path = await requestedPath(req);
+        if (!path) throw new HttpError(400);
+        const target = await existingInside(path);
         reply(res, 200, JSON.stringify(await open(target, name === 'select')), 'application/json');
       } else if (name === 'state') {
         reply(res, 200, JSON.stringify(view), 'application/json');
