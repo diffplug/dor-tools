@@ -11,6 +11,7 @@ import { folderDehydrateSequence, oscOpen, readFolderViewState, startFolderViewe
 import { keyedToolContent, parseToolDehydrate, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, TOOL_PAYLOAD_LIMIT } from '@dor-tools/api/osc';
 import { HOST_ENV, RUN_KEY, TERMINAL_TO_STDOUT, unkeyed } from './run-key.mjs';
 import { folderViewerPage } from '../dist/folder-viewer-page.js';
+import { fileManagerName, systemOpenCommand } from '../dist/system-open.js';
 
 const posixOnly = { skip: process.platform === 'win32' ? 'POSIX file names and symlinks' : false };
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'";
@@ -18,12 +19,14 @@ const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 's
 let base;
 let root;
 let opened;
+let systemOpened;
 const viewers = [];
 beforeEach(async () => {
   base = await realpath(await mkdtemp(join(tmpdir(), 'dor-folder-')));
   root = join(base, 'root');
   await mkdir(root);
   opened = [];
+  systemOpened = [];
 });
 afterEach(async () => {
   await Promise.all(viewers.splice(0).map(v => v.close()));
@@ -31,7 +34,10 @@ afterEach(async () => {
 });
 
 async function start(result = { ok: true, status: 'created' }, dir = root) {
-  const viewer = await startFolderViewer(dir, { open: async (path, preview) => { opened.push({ path, preview }); return result; } });
+  const viewer = await startFolderViewer(dir, {
+    open: async (path, preview) => { opened.push({ path, preview }); return result; },
+    systemOpen: async (path, reveal) => { systemOpened.push({ path, reveal }); return { ok: true }; },
+  });
   viewers.push(viewer);
   return viewer;
 }
@@ -291,6 +297,43 @@ test('select and activate hand open the canonical path and reply with its result
   assert.deepEqual(JSON.parse((await post(failing, 'activate', { path: 'sub/a.txt' })).body), { ok: false, error: 'no Tool matches a.txt' });
 });
 
+test('system hands the canonical path, the root included, to the system opener', async () => {
+  await files({ sub: null, 'sub/a.txt': 'a' });
+  const viewer = await start();
+  for (const body of [{ path: 'sub/a.txt' }, { path: 'sub/a.txt', reveal: true }, { path: 'sub', reveal: false }, { path: '' }]) {
+    const response = await post(viewer, 'system', body);
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.deepEqual(JSON.parse(response.body), { ok: true });
+  }
+  assert.deepEqual(systemOpened, [
+    { path: join(root, 'sub', 'a.txt'), reveal: false },
+    { path: join(root, 'sub', 'a.txt'), reveal: true },
+    { path: join(root, 'sub'), reveal: false },
+    { path: root, reveal: false },
+  ]);
+  assert.deepEqual(opened, []);
+  assert.equal((await post(viewer, 'system', { path: 'missing.txt' })).status, 404);
+  for (const path of ['..', '../root', '/etc', 'sub/../..']) assert.equal((await post(viewer, 'system', { path })).status, 403, path);
+  for (const body of [{}, { path: 1 }, { path: 'sub', reveal: 'yes' }]) assert.equal((await post(viewer, 'system', body)).status, 400, JSON.stringify(body));
+  assert.equal((await post(viewer, 'system', { path: 'sub' }, { Origin: 'http://evil.test' })).status, 403);
+  assert.equal((await call(viewer, `${viewer.path}system`)).status, 404);
+  assert.equal(systemOpened.length, 4);
+});
+
+test('the system opener runs each platform\'s own command, the path one whole argument', () => {
+  const path = '/a b/-R c.txt';
+  assert.deepEqual(systemOpenCommand(path, false, 'darwin'), { file: '/usr/bin/open', args: [path], exitCodes: true });
+  assert.deepEqual(systemOpenCommand(path, true, 'darwin'), { file: '/usr/bin/open', args: ['-R', path], exitCodes: true });
+  assert.deepEqual(systemOpenCommand(path, false, 'linux'), { file: 'xdg-open', args: [path], exitCodes: true });
+  assert.deepEqual(systemOpenCommand(path, true, 'linux'), { file: 'xdg-open', args: ['/a b'], exitCodes: true });
+  const windows = systemOpenCommand('C:\\a b\\c.txt', true, 'win32');
+  assert.match(windows.file, /explorer\.exe$/);
+  assert.deepEqual(windows.args, ['/select,"C:\\a b\\c.txt"']);
+  assert.equal(windows.verbatim, true);
+  assert.deepEqual(systemOpenCommand('C:\\a b', false, 'win32').args, ['"C:\\a b"']);
+  assert.deepEqual(['darwin', 'win32', 'linux'].map(fileManagerName), ['Finder', 'File Explorer', 'File Manager']);
+});
+
 test('compacts directory-only chains, counting hidden and ignored files as siblings', async () => {
   await files({ 'src/main/java': null, 'src/main/java/A.java': 'class A {}',
     'with-file/child': null, 'with-file/.hidden': '',
@@ -323,8 +366,12 @@ test('no route returns file contents', async () => {
  * reports land in `states`, and `saved` answers its restore. */
 async function runPage(names, { listings = null, saved = null, listRequest = null } = {}) {
   class Element {
-    constructor() { this.children = []; this.style = {}; this.classList = { toggle() {} }; this.handlers = {}; this.attributes = {}; }
+    constructor() { this.children = []; this.style = {}; this.classList = { toggle() {} }; this.handlers = {}; this.attributes = {}; this.offsetWidth = 100; this.offsetHeight = 40; }
     setAttribute(name, value) { this.attributes[name] = value; }
+    getAttribute(name) { return this.attributes[name] ?? null; }
+    contains(other) { return other === this || this.children.some(child => child.contains(other)); }
+    focus() { document.activeElement = this; }
+    getBoundingClientRect() { return { left: 0, top: 0, bottom: 22 }; }
     removeAttribute() {}
     set textContent(value) { this.text = value; this.children = []; }
     get textContent() { return this.text; }
@@ -333,11 +380,15 @@ async function runPage(names, { listings = null, saved = null, listRequest = nul
     scrollIntoView() {}
     closest() { return this; }
   }
-  const elements = { tree: new Element(), show: new Element(), status: new Element(), refresh: new Element(), collapse: new Element() };
+  const elements = { tree: new Element(), show: new Element(), status: new Element(), refresh: new Element(), collapse: new Element(), menu: new Element() };
+  elements.menu.hidden = true;
+  elements.menu.attributes['data-manager'] = 'Finder';
   const items = [];
   const created = [];
   const document = {
     getElementById: id => elements[id],
+    activeElement: null,
+    addEventListener() {},
     createElement: tag => { const element = new Element(); created.push(element); if (tag === 'li') items.push(element); return element; },
   };
   const answer = body => ({ ok: true, text: async () => JSON.stringify(body) });
@@ -353,12 +404,12 @@ async function runPage(names, { listings = null, saved = null, listRequest = nul
       return Promise.resolve(answer(init ? { ok: true } : saved));
     }
     return init
-      ? new Promise((resolve, reject) => posts.push({ sent: `${url} ${JSON.parse(init.body).path}`, ok: () => resolve(answer({ ok: true, status: 'created' })), fail: () => reject(new Error('lost')) }))
+      ? new Promise((resolve, reject) => posts.push({ sent: [url, JSON.parse(init.body).path, JSON.parse(init.body).reveal && 'reveal'].filter(word => word !== undefined && word !== false).join(' '), ok: () => resolve(answer({ ok: true, status: 'created' })), fail: () => reject(new Error('lost')) }))
       : Promise.resolve(listRequest ? listRequest(decodeURIComponent(url.slice(9)), listing(url)) : listing(url))
         .then(entries => answer({ entries, truncated: false }));
   };
   // The page's own inline script; the tooltip's loads from `assets/`.
-  runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(folderViewerPage(root))[1], { document, fetch, setTimeout, clearTimeout });
+  runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(folderViewerPage(root))[1], { document, fetch, setTimeout, clearTimeout, innerWidth: 800, innerHeight: 600, addEventListener() {} });
   await settle();
   const tree = elements.tree.handlers;
   return {
@@ -367,6 +418,10 @@ async function runPage(names, { listings = null, saved = null, listRequest = nul
     posts, sent: () => posts.map(post => post.sent),
     click: (name, detail = 1) => tree.click({ target: items[names.indexOf(name)], detail }),
     dblclick: name => tree.dblclick({ target: items[names.indexOf(name)] }),
+    contextmenu: name => tree.contextmenu({ target: name === null ? elements.tree : items[names.indexOf(name)], clientX: 10, clientY: 20, preventDefault() {} }),
+    menuItems: () => elements.menu.hidden ? [] : elements.menu.children.map(button => button.textContent),
+    chooseMenuItem: label => elements.menu.children.find(button => button.textContent === label).handlers.click(),
+    menuKey: key => elements.menu.handlers.keydown({ key, preventDefault() {} }),
     key: key => tree.keydown({ key, preventDefault() {} }),
   };
 }
@@ -408,6 +463,28 @@ test('the page sends an activate only once every select in flight has settled', 
   page.posts[0].ok();
   await settle();
   assert.deepEqual(page.sent(), ['select a.txt', 'select b.txt', 'activate b.txt']);
+});
+
+test('the page\'s context menu opens a file, a folder, or the root in the system', async () => {
+  const page = await runPage(['sub', 'a.txt'], { listings: { '': [entry('sub', 'dir'), entry('a.txt', 'file')] } });
+  page.contextmenu('a.txt');
+  assert.deepEqual(page.menuItems(), ['Open with Default App', 'Reveal in Finder']);
+  assert.equal(page.elements.menu.children[0].attributes.role, 'menuitem');
+  assert.equal(page.items[1].attributes['aria-selected'], 'true');
+  page.menuKey('Escape');
+  assert.deepEqual(page.menuItems(), []);
+  page.contextmenu('a.txt');
+  page.chooseMenuItem('Reveal in Finder');
+  assert.deepEqual(page.menuItems(), []);
+  page.contextmenu('sub');
+  assert.deepEqual(page.menuItems(), ['Open in Finder']);
+  page.chooseMenuItem('Open in Finder');
+  page.contextmenu(null);
+  assert.deepEqual(page.menuItems(), ['Open in Finder']);
+  page.chooseMenuItem('Open in Finder');
+  await settle();
+  // A right-click selects its row without previewing it; the root's path is empty.
+  assert.deepEqual(page.sent(), ['system a.txt reveal', 'system sub', 'system ']);
 });
 
 test('the page\'s Enter waits for a select in flight as a double-click does', async () => {

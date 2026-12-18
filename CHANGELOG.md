@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 
 ## [Unreleased]
 
+### Added
+
+- `@dor-tools/suite`: right-clicking a row in the folder Tool, or pressing Shift+F10, opens a menu that opens a file in its default app or reveals it in Finder (File Explorer on Windows, the file manager on Linux), or opens a folder there. Right-clicking the empty space below the rows does the same for the folder itself.
+
 ### Changed
 
 - `@dor-tools/suite`: the file Tool is split into one Tool per kind of file: `markdown`, `image`, `html`, and `media`, beside `code` and `folder`, so a copy can replace one without the others. Plain text and source now open in `code`. `dormouse.yml` declares the six, and `file` is gone; rename an import or rule that names it.
