@@ -13,7 +13,7 @@ import { HOST_ENV, RUN_KEY, TERMINAL_TO_STDOUT, unkeyed } from './run-key.mjs';
 import { startFileViewer } from '../dist/file-viewer.js';
 import { startFolderViewer } from '../dist/folder-viewer.js';
 import { toolAnnouncement } from '@dor-tools/scaffold/shared';
-import { BUILTIN_HANDLERS, builtinHandler, defaultBuiltin, fileViewerFormat, viewerTitle } from '../dist/file-viewer-format.js';
+import { BUILTIN_HANDLERS, builtinHandler, builtinsFor, fileViewerFormat, viewerTitle } from '../dist/file-viewer-format.js';
 
 let root;
 const viewers = [];
@@ -134,10 +134,10 @@ test('builtin:code opens Markdown, HTML, and SVG as source in Monaco, and refuse
 
 test('a file opens by default in the first built-in that supports it, and is offered every one that does', () => {
   const names = ['a.md', 'a.png', 'a.gif', 'a.svg', 'a.html', 'a.mp4', 'a.ogg', 'a.ts', 'README', 'a.woff2', 'a.pdf'];
-  assert.deepEqual(names.map(name => defaultBuiltin(name, false)?.tool), ['builtin:markdown', 'builtin:image', 'builtin:image', 'builtin:image',
+  assert.deepEqual(names.map(name => builtinsFor(name, false)[0]?.tool), ['builtin:markdown', 'builtin:image', 'builtin:image', 'builtin:image',
     'builtin:html', 'builtin:media', 'builtin:media', 'builtin:code', 'builtin:code', undefined, undefined]);
-  assert.equal(defaultBuiltin('docs', true)?.tool, 'builtin:folder');
-  const offered = name => BUILTIN_HANDLERS.filter(handler => handler.opens === 'file' && handler.offered(name)).map(handler => handler.tool);
+  assert.deepEqual(builtinsFor('docs', true).map(handler => handler.tool), ['builtin:folder']);
+  const offered = name => builtinsFor(name, false).map(handler => handler.tool);
   assert.deepEqual(['a.md', 'a.html', 'a.svg', 'a.png', 'a.ts'].map(offered), [['builtin:markdown', 'builtin:code'], ['builtin:html', 'builtin:code'],
     ['builtin:image', 'builtin:code'], ['builtin:image'], ['builtin:code']]);
   const image = builtinHandler('tool', 'builtin:image');

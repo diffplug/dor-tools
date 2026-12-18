@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, test } from 'node:test';
 import { parseToolAnnounce, parseToolFiles } from '@dor-tools/api/osc';
 import { HOST_ENV, TERMINAL_TO_STDOUT, unkeyed } from './run-key.mjs';
+import { BUILTIN_HANDLERS } from '../dist/file-viewer-format.js';
 
 // `dist/main.js`, which the package's `dormouse.yml` runs as a user Tool.
 const main = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -65,6 +66,12 @@ test('a path the host would refuse goes unlisted, and its viewer still serves', 
     assert.deepEqual(await exited, [0, null]);
     assert.doesNotMatch(output(), /\]367;files;/);
   } finally { child.kill(); }
+});
+
+test('dormouse.yml declares every built-in under its kind, running that kind', async () => {
+  const yml = await readFile(new URL('../dormouse.yml', import.meta.url), 'utf8');
+  const declared = [...yml.matchAll(/^  (\S+):\n    run: \[node, \$HERE\/dist\/main\.js, (\S+), \$TARGET\]$/gm)].map(([, name, kind]) => [name, kind]);
+  assert.deepEqual(declared, BUILTIN_HANDLERS.map(handler => [handler.kind, handler.kind]));
 });
 
 test('wrong arguments print a usage line and exit non-zero', () => {

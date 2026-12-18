@@ -35,13 +35,8 @@ export interface BuiltinHandler {
   readonly kind: string;
   /** The private `dor` argv verb that runs it on one path. */
   readonly argv: string;
-  /** Its page can hold unsaved edits (docs/specs/dor-tools-suite.md -> Editing files). */
-  readonly editor: boolean;
   /** How it serves a file, or null when it cannot; folders need none. */
   format(path: string): FileFormat | null;
-  /** Whether a person choosing a handler is offered it: where it supports the
-   * file and shows something the default does not. */
-  offered(path: string): boolean;
   /** What it shows for `path`. */
   describe(path: string): string;
 }
@@ -57,9 +52,8 @@ function formatWhere(test: (format: FileFormat) => boolean): (path: string) => F
   return path => { const format = fileViewerFormat(path); return format && test(format) ? format : null; };
 }
 
-/** A built-in that opens files, offered wherever it supports the file. */
-function fileHandler(name: string, editor: boolean, format: (path: string) => FileFormat | null, describe: (path: string) => string): BuiltinHandler {
-  return { tool: `builtin:${name}`, opens: 'file', kind: name, argv: `__view-${name}`, editor, format, offered: path => format(path) !== null, describe };
+function handler(name: string, opens: BuiltinHandler['opens'], format: BuiltinHandler['format'], describe: BuiltinHandler['describe']): BuiltinHandler {
+  return { tool: `builtin:${name}`, opens, kind: name, argv: `__view-${name}`, format, describe };
 }
 
 /** In default order: a file opens, when no rule matches, with the first that
@@ -67,16 +61,15 @@ function fileHandler(name: string, editor: boolean, format: (path: string) => Fi
  * open with none; a page serves them only as an HTML document's dependencies,
  * since a frame shows nothing of one. */
 export const BUILTIN_HANDLERS: readonly BuiltinHandler[] = [
-  fileHandler('markdown', true, formatWhere(format => !!format.markdown), () => 'Markdown editor'),
+  handler('markdown', 'file', formatWhere(format => !!format.markdown), () => 'Markdown editor'),
   // SVG included, served as its own document like HTML.
-  fileHandler('image', true, formatWhere(format => format.mime.startsWith('image/')),
+  handler('image', 'file', formatWhere(format => format.mime.startsWith('image/')),
     path => editableImageType(path) ? 'image viewer and editor' : 'image viewer'),
-  fileHandler('html', false, formatWhere(format => format.mime.startsWith('text/html')), () => 'HTML preview'),
-  fileHandler('media', false, formatWhere(format => /^(audio|video)\//.test(format.mime)), () => 'media player'),
+  handler('html', 'file', formatWhere(format => format.mime.startsWith('text/html')), () => 'HTML preview'),
+  handler('media', 'file', formatWhere(format => /^(audio|video)\//.test(format.mime)), () => 'media player'),
   // Markdown, HTML, and SVG as source too (docs/specs/dor-tools-suite.md -> Code editor).
-  fileHandler('code', true, codeFormat, () => 'code editor'),
-  { tool: 'builtin:folder', opens: 'folder', kind: 'folder', argv: '__view-folder', editor: false,
-    format: () => null, offered: () => true, describe: () => 'folder viewer' },
+  handler('code', 'file', codeFormat, () => 'code editor'),
+  handler('folder', 'folder', () => null, () => 'folder viewer'),
 ];
 
 /** The built-in whose handler name, result `name`, or argv verb is `value`. */
@@ -92,9 +85,10 @@ export function runsOwnScript(format: FileFormat): boolean {
   return !format.text && /^(text\/html|image\/svg\+xml)\b/.test(format.mime);
 }
 
-/** The built-in `path` opens with when no rule matches, if any. */
-export function defaultBuiltin(path: string, folder: boolean): BuiltinHandler | undefined {
-  return BUILTIN_HANDLERS.find(handler => handler.opens === (folder ? 'folder' : 'file') && handler.offered(path));
+/** The built-ins that can open `path`, a folder or a file, in default order:
+ * the first is what it opens with when no rule matches. */
+export function builtinsFor(path: string, folder: boolean): BuiltinHandler[] {
+  return BUILTIN_HANDLERS.filter(handler => folder ? handler.opens === 'folder' : handler.format(path) !== null);
 }
 
 /** A Windows drive's absolute path, `C:\…` or `C:/…`: its `C:` is no URL
