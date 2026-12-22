@@ -1,0 +1,10 @@
+bot_name: dormouse-bot
+merge: restricted
+
+workflows:
+  weekly:
+    # After the Sunday 15:00 UTC reset of the org's weekly Claude quota.
+    cron: "17 15 * * 0"
+  ci-failures:
+    watched_workflows:
+      - CI
