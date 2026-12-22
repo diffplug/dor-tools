@@ -1,6 +1,11 @@
 bot_name: dormouse-bot
 merge: restricted
 
+# The bot's jobs start with only Node.js and npm. This installs the pnpm that
+# `packageManager` names; pnpm then fetches the pinned Node.js.
+setup:
+  - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
 workflows:
   weekly:
     # After the Sunday 15:00 UTC reset of the org's weekly Claude quota.
