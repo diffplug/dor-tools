@@ -18,7 +18,7 @@ No other bot updates dependencies here, so this file is the whole policy. Skip a
 3. If the consumers' ranges admit the fix, lift the lockfile alone. Otherwise add a consumer-scoped entry to `overrides:` in `pnpm-workspace.yaml`, in the form of its neighbours, with the advisory's ID in the comment.
 4. Say in the PR whether the vulnerable code reaches a published package. `@dor-tools/suite` bundles its viewers, so its users get a fix only from a new release.
 
-**Monaco bundles its own DOMPurify** in `esm/vs/base/browser/dompurify/` and never imports the npm package. Overriding `monaco-editor>dompurify` clears the audit and leaves the shipped copy as it was. Say so in the PR, and never call it a fix.
+**Monaco bundles its own DOMPurify** in `esm/vs/base/browser/dompurify/` and never imports the npm package. Overriding `monaco-editor>dompurify` would silence `pnpm audit` while the vulnerable copy still ships, so never add that override. Keep one tracking issue open instead, naming the advisories and the version Monaco bundles, which is in the header of `dompurify.js` there. Each run, compare that version with the advisories, both as installed and in Monaco's latest release. When a release bundles a fixed copy, open its update as a security PR that closes the issue.
 
 Open one PR per run for all advisories, unless one needs a migration. When a fix is too young, leave it for the next run. When no fix exists, or it needs a maintainer's decision, file or update one tracking issue.
 
@@ -32,7 +32,7 @@ Open one PR per run for all advisories, unless one needs a migration. When a fix
    - `monaco-editor`.
    - `mermaid`, at one version in `suite` and `site`.
    - Node.js and pnpm (`packageManager`).
-   - GitHub Actions in `ci.yml` and `release.yml`: a full commit SHA with its version in the comment, at least a day old. Leave `tend-*.yaml` to tend, which generates them.
+   - GitHub Actions in `ci.yml`, `release.yml`, and `setup:` in `.config/tend.yaml`: a full commit SHA with its version in the comment, at least a day old. Leave `tend-*.yaml` to tend, which generates them: after changing `setup:`, run `uvx tend@latest init`.
 5. Keep `react`, `react-dom`, and their `@types` in one PR, whichever it is.
 6. List pending majors in the run's summary, each with what it would take.
 
