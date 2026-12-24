@@ -11,7 +11,7 @@ test('declares no runtime dependencies and the MIT license', () => {
     assert.equal(pkg[field], undefined, field);
   }
   assert.equal(pkg.license, 'MIT');
-  assert.match(readFileSync(new URL('../../LICENSE', import.meta.url), 'utf8'), /^MIT License/);
+  assert.match(readFileSync(new URL('../LICENSE', import.meta.url), 'utf8'), /^MIT License/);
 });
 
 test('its source imports only its own modules', () => {
