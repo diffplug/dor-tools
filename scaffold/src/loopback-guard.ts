@@ -11,8 +11,8 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest();
  * this repository builds with nothing of Dormouse's, so it is restated here with
  * case-insensitive Host comparison.
  *
- * `post` admits the built-in viewers' POST routes (the folder's select/activate, the
- * editors' save/state/save-poll, the Markdown editor's image/rename), only with an
+ * `post` admits POST, which the built-in viewers' pages send to their own routes
+ * (the folder viewer's and the editors' state and actions), only with an
  * `Origin` naming this listener: every browser sends one on a POST, so an
  * absent, `null`, or foreign one is a caller other than the page we served.
  * With `hostSave`, the reverse holds for `HOST_SAVE_ROUTE` alone: it takes
