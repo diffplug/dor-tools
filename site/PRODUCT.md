@@ -48,7 +48,7 @@ A Dor Tool is just a command. Dormouse runs it in a pane that is a terminal and 
 
 ## Evidence on Hand
 
-- The showcase lists three real Tools: Selfie, priδm, and dor-blyg (all by DiffPlug, added 2026-12-14).
+- The showcase lists four real Tools, all by DiffPlug: dor-ttt (added 2026-12-16), and Selfie, priδm, and dor-blyg (added 2026-12-14).
 - Working code examples in `README.md` (a three-line `dormouse.yml` wrapper, a complete `hello.mjs` Tool).
 - `PROTOCOL.md`, the package READMEs, and two changelogs.
 - The comic (`src/dor-tools.webp`).
