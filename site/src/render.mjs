@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { micromark } from 'micromark';
 import { gfmTable, gfmTableHtml } from 'micromark-extension-gfm-table';
-import { CARET_LEFT, CARET_RIGHT } from './icons.mjs';
+import { CARET_LEFT, CARET_RIGHT, svgIcon } from './icons.mjs';
 import { imageSize } from './image-size.mjs';
 
 export const REPO = 'https://github.com/diffplug/dor-tools';
@@ -166,9 +166,8 @@ function resolveImages(root, doc, errors) {
     const shots = [...images.matchAll(/<img src="([^"]*)"[^>]* width="(\d+)" height="(\d+)"[^>]*>/g)];
     // A portrait shot, a phone's, may stand taller than the rest on a narrow screen.
     const links = shots.map(([img, src, w, h]) => `<a class="shot${Number(h) > Number(w) ? ' tall' : ''}" href="${src}">${img}</a>`).join('');
-    const arrow = (d) => `<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 256 256"><path fill="currentColor" d="${d}"/></svg>`;
     const nav = shots.length > 1
-      ? `<div class="shots-nav" hidden><button type="button" class="shots-prev" aria-label="Previous screenshot">${arrow(CARET_LEFT)}</button><button type="button" class="shots-next" aria-label="Next screenshot">${arrow(CARET_RIGHT)}</button></div>`
+      ? `<div class="shots-nav" hidden><button type="button" class="shots-prev" aria-label="Previous screenshot">${svgIcon(CARET_LEFT)}</button><button type="button" class="shots-next" aria-label="Next screenshot">${svgIcon(CARET_RIGHT)}</button></div>`
       : '';
     const foot = after || nav ? `<div class="shots-foot">${after?.trim() ?? ''}${nav}</div>` : '';
     return `<div class="shots"><div class="shots-track" role="region" aria-label="Screenshots of ${escapeHtml(heading)}" tabindex="0">${links}</div>${foot}</div>`;
