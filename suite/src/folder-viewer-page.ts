@@ -43,6 +43,7 @@ ul{margin:0;padding:0;list-style:none}
 #status:empty{display:none}
 #menu{position:fixed;z-index:10;min-width:180px;padding:4px;border-radius:5px;background:var(--vscode-menu-background,Canvas);color:var(--vscode-menu-foreground,CanvasText);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 15%,transparent),0 4px 12px rgba(0,0,0,.25)}
 #menu[hidden]{display:none}
+#menu p{max-width:320px;margin:0;padding:4px 10px;overflow-wrap:anywhere}
 #menu button{display:flex;width:100%;padding:4px 10px;white-space:nowrap}
 #menu button:focus{outline:none;background:var(--vscode-menu-selectionBackground,Highlight);color:var(--vscode-menu-selectionForeground,HighlightText)}
 `;
@@ -60,6 +61,8 @@ const SCRIPT = `(function () {
   var root = { path: '', kind: 'dir', level: 0, parent: null, children: [], group: tree, expanded: true, loaded: false };
   var nodes = new WeakMap();
   var selected = null;
+  var menuX = 0;
+  var menuY = 0;
   var nextId = 0;
   var previewTimer = 0;
   var sequence = 0;
@@ -272,10 +275,10 @@ const SCRIPT = `(function () {
   // select in flight: sent at once, it could overtake a double-click's select and
   // open beside the slot instead of pinning it. Selects stay concurrent, so the
   // newest supersedes.
-  function send(action, node) {
+  function send(action, node, confirmed) {
     var mine = ++sequence;
     function post() {
-      return request(action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: node.path }) })
+      return request(action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(confirmed ? { path: node.path, confirmed: true } : { path: node.path }) })
         .catch(function (error) { return { ok: false, error: error.message }; });
     }
     var sent;
@@ -285,7 +288,11 @@ const SCRIPT = `(function () {
     } else {
       sent = selectsSettled.then(post);
     }
-    sent.then(function (result) { if (mine === sequence) status.textContent = result.ok ? '' : result.error; });
+    sent.then(function (result) {
+      if (mine !== sequence) return;
+      status.textContent = result.ok || result.confirm ? '' : result.error;
+      if (result.confirm) confirmOpen(node, result.confirm);
+    });
   }
 
   // The context menu for a row, or for the root from the empty space below the rows.
@@ -295,25 +302,42 @@ const SCRIPT = `(function () {
     menu.textContent = '';
     if (refocus) tree.focus();
   }
-  function openMenu(node, x, y) {
-    var items = node.kind === 'file'
-      ? [['Open with Default App', 'system'], ['Reveal in ' + manager, 'reveal']]
-      : [['Open in ' + manager, 'system']];
+  // Each item is its label and what choosing it does; the first takes focus.
+  function showMenu(label, note, items, x, y) {
     menu.textContent = '';
-    items.forEach(function (item) {
+    if (note) {
+      var text = document.createElement('p');
+      text.textContent = note;
+      menu.appendChild(text);
+    }
+    var buttons = items.map(function (item) {
       var button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('role', 'menuitem');
       button.setAttribute('tabindex', '-1');
       button.textContent = item[0];
-      button.addEventListener('click', function () { closeMenu(true); send(item[1], node); });
+      button.addEventListener('click', function () { closeMenu(true); item[1](); });
       menu.appendChild(button);
+      return button;
     });
-    menu.setAttribute('aria-label', node === root ? 'Folder' : node.name);
+    menu.setAttribute('aria-label', label);
     menu.hidden = false;
     menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + 'px';
     menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + 'px';
-    menu.children[0].focus();
+    buttons[0].focus();
+  }
+  function openMenu(node, x, y) {
+    menuX = x;
+    menuY = y;
+    var items = [['Reveal in ' + manager, function () { send('reveal', node); }]];
+    // Never a folder, which may be an application: it only reveals.
+    if (node.kind === 'file') items.unshift(['Open with Default App', function () { send('system', node); }]);
+    showMenu(node === root ? 'Folder' : node.name, '', items, x, y);
+  }
+  // The process asks this of a file that may run. Cancel comes first, so Enter alone runs nothing.
+  function confirmOpen(node, name) {
+    var note = name + ' may run a program.';
+    showMenu(note, note, [['Cancel', function () {}], ['Open Anyway', function () { send('system', node, true); }]], menuX, menuY);
   }
   function menuTarget(target) {
     var node = nodeAt(target);
@@ -371,12 +395,13 @@ const SCRIPT = `(function () {
   });
   // A keyboard opens the menu in keydown, so the contextmenu event it then fires finds it open.
   tree.addEventListener('contextmenu', function (event) {
+    if (!manager) return;
     event.preventDefault();
     if (!menu.hidden) return;
     openMenu(menuTarget(event.target), event.clientX, event.clientY);
   });
   menu.addEventListener('keydown', function (event) {
-    var buttons = Array.prototype.slice.call(menu.children);
+    var buttons = Array.prototype.filter.call(menu.children, function (child) { return child.getAttribute('role') === 'menuitem'; });
     var index = buttons.indexOf(document.activeElement);
     var next = null;
     switch (event.key) {
@@ -399,7 +424,7 @@ const SCRIPT = `(function () {
   addEventListener('resize', function () { closeMenu(false); });
   var NAVIGATION = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'ArrowRight', 'ArrowLeft', 'Enter'];
   tree.addEventListener('keydown', function (event) {
-    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    if (manager && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
       event.preventDefault();
       var node = selected && !hidden(selected) ? selected : root;
       var box = (node === root ? tree : node.row).getBoundingClientRect();
@@ -456,8 +481,8 @@ const SCRIPT = `(function () {
 
 /** The folder viewer's one page. Entry names reach the DOM only through
  * `textContent`; the root's path and the file manager's name are escaped into
- * the markup. */
-export function folderViewerPage(root: string, fileManager: string): string {
+ * the markup. With no file manager, as in a browser alone, it has no menu. */
+export function folderViewerPage(root: string, fileManager = ''): string {
   const name = escapeHtml(viewerTitle(root));
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${name}</title><style>${STYLE}</style><link rel="stylesheet" href="assets/tooltip.css"></head>`
     + `<body><header><span id="root" data-tip-text="${escapeHtml(root)}">${name}</span>`
