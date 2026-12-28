@@ -296,24 +296,19 @@ const SCRIPT = `(function () {
     if (refocus) tree.focus();
   }
   function openMenu(node, x, y) {
-    var items = node.kind === 'file'
-      ? [['Open with Default App', 'system'], ['Reveal in ' + manager, 'reveal']]
-      : [['Open in ' + manager, 'system']];
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.setAttribute('tabindex', '-1');
+    button.textContent = 'Reveal in ' + manager;
+    button.addEventListener('click', function () { closeMenu(true); send('reveal', node); });
     menu.textContent = '';
-    items.forEach(function (item) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.setAttribute('role', 'menuitem');
-      button.setAttribute('tabindex', '-1');
-      button.textContent = item[0];
-      button.addEventListener('click', function () { closeMenu(true); send(item[1], node); });
-      menu.appendChild(button);
-    });
+    menu.appendChild(button);
     menu.setAttribute('aria-label', node === root ? 'Folder' : node.name);
     menu.hidden = false;
     menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + 'px';
     menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + 'px';
-    menu.children[0].focus();
+    button.focus();
   }
   function menuTarget(target) {
     var node = nodeAt(target);
@@ -371,27 +366,15 @@ const SCRIPT = `(function () {
   });
   // A keyboard opens the menu in keydown, so the contextmenu event it then fires finds it open.
   tree.addEventListener('contextmenu', function (event) {
+    if (!manager) return;
     event.preventDefault();
     if (!menu.hidden) return;
     openMenu(menuTarget(event.target), event.clientX, event.clientY);
   });
   menu.addEventListener('keydown', function (event) {
-    var buttons = Array.prototype.slice.call(menu.children);
-    var index = buttons.indexOf(document.activeElement);
-    var next = null;
-    switch (event.key) {
-      case 'ArrowDown': next = buttons[(index + 1) % buttons.length]; break;
-      case 'ArrowUp': next = buttons[(index - 1 + buttons.length) % buttons.length]; break;
-      case 'Home': next = buttons[0]; break;
-      case 'End': next = buttons[buttons.length - 1]; break;
-      case 'Escape': case 'Tab': closeMenu(true); break;
-      default: return;
-    }
+    if (event.key !== 'Escape' && event.key !== 'Tab') return;
     event.preventDefault();
-    if (next) next.focus();
-  });
-  menu.addEventListener('mouseover', function (event) {
-    if (event.target.getAttribute && event.target.getAttribute('role') === 'menuitem') event.target.focus();
+    closeMenu(true);
   });
   document.addEventListener('mousedown', function (event) { if (!menu.hidden && !menu.contains(event.target)) closeMenu(false); }, true);
   tree.addEventListener('scroll', function () { closeMenu(false); });
@@ -399,7 +382,7 @@ const SCRIPT = `(function () {
   addEventListener('resize', function () { closeMenu(false); });
   var NAVIGATION = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'ArrowRight', 'ArrowLeft', 'Enter'];
   tree.addEventListener('keydown', function (event) {
-    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    if (manager && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
       event.preventDefault();
       var node = selected && !hidden(selected) ? selected : root;
       var box = (node === root ? tree : node.row).getBoundingClientRect();
@@ -456,8 +439,8 @@ const SCRIPT = `(function () {
 
 /** The folder viewer's one page. Entry names reach the DOM only through
  * `textContent`; the root's path and the file manager's name are escaped into
- * the markup. */
-export function folderViewerPage(root: string, fileManager: string): string {
+ * the markup. With no file manager, as in a browser alone, it has no menu. */
+export function folderViewerPage(root: string, fileManager = ''): string {
   const name = escapeHtml(viewerTitle(root));
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${name}</title><style>${STYLE}</style><link rel="stylesheet" href="assets/tooltip.css"></head>`
     + `<body><header><span id="root" data-tip-text="${escapeHtml(root)}">${name}</span>`
