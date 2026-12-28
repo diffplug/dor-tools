@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs';
-import { lstat, opendir } from 'node:fs/promises';
+import { lstat, opendir, stat } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { dirname, join, relative, sep } from 'node:path';
 import ignore from 'ignore';
@@ -11,7 +11,7 @@ import { readUpTo } from './editable-file.js';
 import { announceTool, isInsideRoot, localRealpath, openRegularFile, readJsonBody, reply, resolveInside, startToolServer, tellHost } from '@dor-tools/scaffold/server';
 import { HttpError, pathSegments } from '@dor-tools/scaffold/shared';
 import { SAMPLE_KEY, viewerTitle } from './file-viewer-format.js';
-import { fileManagerName, reveal as defaultReveal, type Reveal } from './reveal.js';
+import { fileManagerName, mayRun, promptName, systemOpen as defaultSystemOpen, type SystemOpen } from './system-open.js';
 
 /** Entries one listing returns. */
 const ENTRY_LIMIT = 5000;
@@ -113,11 +113,12 @@ export function folderDehydrateSequence(state: FolderViewState, key: string): st
 /** One Tool process lists one canonical root, a directory at a time, and never
  * serves file contents, only its page and the shipped tooltip (`assets/`):
  * select and activate hand a path to `open`, and the context menu's `reveal`
- * hands one, the root included, to `reveal`. Its view starts from the state the
- * host handed its page's first request, and follows what the page reports. */
+ * hands one, the root included, to `systemOpen`. Its `system` hands on only a
+ * file, and one that may run only once the user has confirmed it. Its view
+ * starts from the state the host handed its page's first request, and follows what the page reports. */
 export async function startFolderViewer(
   input: string,
-  { open, reveal = defaultReveal }: { open: FolderOpen; reveal?: Reveal },
+  { open, systemOpen = defaultSystemOpen }: { open: FolderOpen; systemOpen?: SystemOpen },
 ): Promise<{ port: number; path: string; root: string; viewState(): FolderViewState | null; close(): Promise<void> }> {
   let view: FolderViewState | null = null;
   /** Whether the page has been asked for: only its first request carries what the host handed this run. */
@@ -206,11 +207,11 @@ export async function startFolderViewer(
     return { entries, truncated };
   }
 
-  /** The body's `path`, where `""` names the root. */
-  async function requestedPath(req: IncomingMessage): Promise<string> {
-    const path = (await readJsonBody(req, FOLDER_BODY_LIMIT) as { path?: unknown } | null)?.path;
-    if (typeof path !== 'string') throw new HttpError(400);
-    return path;
+  /** The body's `path`, where `""` names the root, and whether it says the user confirmed. */
+  async function requested(req: IncomingMessage): Promise<{ path: string; confirmed: boolean }> {
+    const body = await readJsonBody(req, FOLDER_BODY_LIMIT) as { path?: unknown; confirmed?: unknown } | null;
+    if (typeof body?.path !== 'string') throw new HttpError(400);
+    return { path: body.path, confirmed: body.confirmed === true };
   }
 
   const viewer = await startToolServer({ csp: FOLDER_CSP, post: true, unavailable: 'Folder viewer unavailable',
@@ -221,11 +222,21 @@ export async function startFolderViewer(
         view = readFolderViewState(await readJsonBody(req, FOLDER_BODY_LIMIT)) ?? view;
         reply(res, 200, '{"ok":true}', 'application/json');
       } else if (req.method === 'POST' && name === 'reveal') {
-        const target = await existingInside(await requestedPath(req));
-        reply(res, 200, JSON.stringify(await reveal(target)), 'application/json');
+        const target = await existingInside((await requested(req)).path);
+        reply(res, 200, JSON.stringify(await systemOpen(target, true)), 'application/json');
+      } else if (req.method === 'POST' && name === 'system') {
+        const { path, confirmed } = await requested(req);
+        const target = await existingInside(path);
+        // The canonical path's own type, so a link named as a document cannot stand in for a program.
+        const stats = await stat(target);
+        if (!stats.isFile()) throw new HttpError(400, 'not a file');
+        const result = !confirmed && mayRun(target, stats.mode)
+          ? { ok: false, confirm: promptName(target) }
+          : await systemOpen(target, false);
+        reply(res, 200, JSON.stringify(result), 'application/json');
       } else if (req.method === 'POST') {
         if (name !== 'select' && name !== 'activate') throw new HttpError(404);
-        const path = await requestedPath(req);
+        const { path } = await requested(req);
         if (!path) throw new HttpError(400);
         const target = await existingInside(path);
         reply(res, 200, JSON.stringify(await open(target, name === 'select')), 'application/json');

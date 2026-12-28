@@ -43,6 +43,7 @@ ul{margin:0;padding:0;list-style:none}
 #status:empty{display:none}
 #menu{position:fixed;z-index:10;min-width:180px;padding:4px;border-radius:5px;background:var(--vscode-menu-background,Canvas);color:var(--vscode-menu-foreground,CanvasText);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 15%,transparent),0 4px 12px rgba(0,0,0,.25)}
 #menu[hidden]{display:none}
+#menu p{max-width:320px;margin:0;padding:4px 10px;overflow-wrap:anywhere}
 #menu button{display:flex;width:100%;padding:4px 10px;white-space:nowrap}
 #menu button:focus{outline:none;background:var(--vscode-menu-selectionBackground,Highlight);color:var(--vscode-menu-selectionForeground,HighlightText)}
 `;
@@ -60,6 +61,8 @@ const SCRIPT = `(function () {
   var root = { path: '', kind: 'dir', level: 0, parent: null, children: [], group: tree, expanded: true, loaded: false };
   var nodes = new WeakMap();
   var selected = null;
+  var menuX = 0;
+  var menuY = 0;
   var nextId = 0;
   var previewTimer = 0;
   var sequence = 0;
@@ -272,10 +275,10 @@ const SCRIPT = `(function () {
   // select in flight: sent at once, it could overtake a double-click's select and
   // open beside the slot instead of pinning it. Selects stay concurrent, so the
   // newest supersedes.
-  function send(action, node) {
+  function send(action, node, confirmed) {
     var mine = ++sequence;
     function post() {
-      return request(action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: node.path }) })
+      return request(action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(confirmed ? { path: node.path, confirmed: true } : { path: node.path }) })
         .catch(function (error) { return { ok: false, error: error.message }; });
     }
     var sent;
@@ -285,7 +288,11 @@ const SCRIPT = `(function () {
     } else {
       sent = selectsSettled.then(post);
     }
-    sent.then(function (result) { if (mine === sequence) status.textContent = result.ok ? '' : result.error; });
+    sent.then(function (result) {
+      if (mine !== sequence) return;
+      status.textContent = result.ok || result.confirm ? '' : result.error;
+      if (result.confirm) confirmOpen(node, result.confirm);
+    });
   }
 
   // The context menu for a row, or for the root from the empty space below the rows.
@@ -295,20 +302,42 @@ const SCRIPT = `(function () {
     menu.textContent = '';
     if (refocus) tree.focus();
   }
-  function openMenu(node, x, y) {
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.setAttribute('role', 'menuitem');
-    button.setAttribute('tabindex', '-1');
-    button.textContent = 'Reveal in ' + manager;
-    button.addEventListener('click', function () { closeMenu(true); send('reveal', node); });
+  // Each item is its label and what choosing it does; the first takes focus.
+  function showMenu(label, note, items, x, y) {
     menu.textContent = '';
-    menu.appendChild(button);
-    menu.setAttribute('aria-label', node === root ? 'Folder' : node.name);
+    if (note) {
+      var text = document.createElement('p');
+      text.textContent = note;
+      menu.appendChild(text);
+    }
+    var buttons = items.map(function (item) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'menuitem');
+      button.setAttribute('tabindex', '-1');
+      button.textContent = item[0];
+      button.addEventListener('click', function () { closeMenu(true); item[1](); });
+      menu.appendChild(button);
+      return button;
+    });
+    menu.setAttribute('aria-label', label);
     menu.hidden = false;
     menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + 'px';
     menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + 'px';
-    button.focus();
+    buttons[0].focus();
+  }
+  function openMenu(node, x, y) {
+    menuX = x;
+    menuY = y;
+    var items = [['Reveal in ' + manager, function () { send('reveal', node); }]];
+    // Never a folder, which may be an application: it only reveals.
+    if (node.kind === 'file') items.unshift(['Open with Default App', function () { send('system', node); }]);
+    showMenu(node === root ? 'Folder' : node.name, '', items, x, y);
+  }
+  // The process asks this of a file that may run. Cancel comes first, so Enter alone runs nothing.
+  function confirmOpen(node, name) {
+    var note = name + ' may run a program.';
+    showMenu(note, note, [['Cancel', function () {}], ['Open Anyway', function () { send('system', node, true); }]], menuX, menuY);
   }
   function menuTarget(target) {
     var node = nodeAt(target);
@@ -372,9 +401,22 @@ const SCRIPT = `(function () {
     openMenu(menuTarget(event.target), event.clientX, event.clientY);
   });
   menu.addEventListener('keydown', function (event) {
-    if (event.key !== 'Escape' && event.key !== 'Tab') return;
+    var buttons = Array.prototype.filter.call(menu.children, function (child) { return child.getAttribute('role') === 'menuitem'; });
+    var index = buttons.indexOf(document.activeElement);
+    var next = null;
+    switch (event.key) {
+      case 'ArrowDown': next = buttons[(index + 1) % buttons.length]; break;
+      case 'ArrowUp': next = buttons[(index - 1 + buttons.length) % buttons.length]; break;
+      case 'Home': next = buttons[0]; break;
+      case 'End': next = buttons[buttons.length - 1]; break;
+      case 'Escape': case 'Tab': closeMenu(true); break;
+      default: return;
+    }
     event.preventDefault();
-    closeMenu(true);
+    if (next) next.focus();
+  });
+  menu.addEventListener('mouseover', function (event) {
+    if (event.target.getAttribute && event.target.getAttribute('role') === 'menuitem') event.target.focus();
   });
   document.addEventListener('mousedown', function (event) { if (!menu.hidden && !menu.contains(event.target)) closeMenu(false); }, true);
   tree.addEventListener('scroll', function () { closeMenu(false); });

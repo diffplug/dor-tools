@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 
 ### Added
 
-- `@dor-tools/suite`: right-clicking a row in the folder Tool, or pressing Shift+F10, opens a menu that reveals the file or folder in Finder (File Explorer on Windows; on Linux the file manager opens the folder that holds it). Right-clicking the empty space below the rows reveals the folder itself.
+- `@dor-tools/suite`: right-clicking a row in the folder Tool, or pressing Shift+F10, opens a menu that opens a file in its default app, or reveals a file or folder in Finder (File Explorer on Windows; on Linux the file manager opens the folder that holds it). It asks before opening a file that may run a program: any type but a common document, image, audio, or video, or one marked executable. Right-clicking the empty space below the rows reveals the folder itself.
 
 ### Changed
 
