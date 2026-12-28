@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 - `@dor-tools/suite`: the file Tool is split into one Tool per kind of file: `markdown`, `image`, `html`, and `media`, beside `code` and `folder`, so a copy can replace one without the others. Plain text and source now open in `code`. `dormouse.yml` declares the six, and `file` is gone; rename an import or rule that names it.
 - `@dor-tools/suite`: in Markdown, an image's or code block's toolbar shows only on hover or focus, so it no longer covers the image or code.
 
+### Fixed
+
+- `@dor-tools/suite`: the Markdown Tool's editor, MDXEditor, is updated to 4.6.8. Copying rich text no longer copies a hidden frontmatter block, deleting a table column keeps the other columns' alignment, the icon-only table buttons have accessible labels, and dragging an image in a document works more reliably.
+
 ## [1.0.1] - 2026-12-15
 
 ### Changed

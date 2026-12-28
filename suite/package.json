@@ -35,7 +35,7 @@
     "@codemirror/language": "^6.12.4",
     "@lexical/link": "0.48.0",
     "@lezer/highlight": "^1.2.5",
-    "@mdxeditor/editor": "4.5.0",
+    "@mdxeditor/editor": "4.6.8",
     "@dor-tools/api": "workspace:^",
     "@dor-tools/scaffold": "workspace:*",
     "ignore": "7.0.18",
