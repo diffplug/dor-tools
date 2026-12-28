@@ -1,11 +1,11 @@
 ---
 name: dependency-update
-description: Open the PRs that update this repository's npm dependencies and GitHub Actions pins, either the weekly routine batch or the fix for a published advisory. Use for "update dependencies", "bump X", a `pnpm audit` finding, or a security alert, by hand or from tend.
+description: Open the PRs that update this repository's npm dependencies and GitHub Actions pins, either the one weekly routine PR or the fix for a published advisory. Use for "update dependencies", "bump X", a `pnpm audit` finding, or a security alert, by hand or from tend.
 ---
 
 # Update dependencies
 
-No other bot updates dependencies here, so this file is the whole policy. Skip a package an open PR already updates. Never merge.
+No other bot updates dependencies here, so this file is the whole policy. Skip a package an open PR already updates, unless that PR is last week's routine one. Never merge.
 
 - **Release age**: at least one day, which `minimumReleaseAge` in `pnpm-workspace.yaml` enforces for npm. Never lower it or pass a flag that skips it.
 - **Majors**: report them, never open them.
@@ -25,16 +25,17 @@ Open one PR per run for all advisories, unless one needs a migration. When a fix
 ## Routine
 
 1. List candidates with `pnpm outdated -r`. It omits overrides: compare the pins under `overrides:` with their latest releases, and delete an override whose selector no longer matches anything.
-2. Read the release notes between the two versions for every direct dependency. Projects publish security fixes there that raise no advisory. Put such a fix in its own PR, opened first.
-3. Open one PR for every patch and minor that belongs to no group below. Drop a package that fails the tests from the batch, and give the failure in the PR body.
-4. Open a separate PR for each of these with an update:
+2. Read the release notes between the two versions for every direct dependency. Projects publish security fixes there that raise no advisory. Name such a fix at the top of the PR body.
+3. Open one PR for the whole run. If last week's is still open, bring it up to date instead of opening another.
+4. Give each of these with an update its own commit, so one can be dropped or reverted alone, and put every other patch and minor in one more:
    - `@mdxeditor/editor`, `lexical`, and `@lexical/*`. Lexical moves only to the version MDXEditor resolves, never ahead of it: `suite/test/markdown-dependencies.test.mjs` fails on two copies.
    - `monaco-editor`.
    - `mermaid`, at one version in `suite` and `site`.
    - Node.js and pnpm (`packageManager`).
    - GitHub Actions in `ci.yml`, `release.yml`, and `setup:` in `.config/tend.yaml`: a full commit SHA with its version in the comment, at least a day old. Leave `tend-*.yaml` to tend, which generates them: after changing `setup:`, run `uvx tend@latest init`.
-5. Keep `react`, `react-dom`, and their `@types` in one PR, whichever it is.
-6. List pending majors in the run's summary, each with what it would take.
+5. Keep `react`, `react-dom`, and their `@types` in one commit, whichever it is.
+6. When an update fails the tests, drop its package or group from the PR, and give the failure in the PR body.
+7. List pending majors in the run's summary, each with what it would take.
 
 ## Making the change
 
