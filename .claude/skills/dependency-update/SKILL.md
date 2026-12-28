@@ -25,8 +25,8 @@ Open one PR per run for all advisories, unless one needs a migration. When a fix
 ## Routine
 
 1. List candidates with `pnpm outdated -r`. It omits overrides: compare the pins under `overrides:` with their latest releases, and delete an override whose selector no longer matches anything.
-2. Read the release notes between the two versions for every direct dependency. Projects publish security fixes there that raise no advisory. Name such a fix at the top of the PR body.
-3. Open one PR for the whole run. Name its branch `deps/routine-<date>`, and no other PR's: that prefix is how the next run knows it. If one is still open, rebuild its branch from `main` and force-push it instead of opening another, keeping a maintainer's changes: a group they dropped stays out.
+2. Read the release notes between the two versions for every direct dependency. Projects publish security fixes there that raise no advisory. Put such a fix in its own PR, opened first.
+3. Open one PR for the rest of the run. Name its branch `deps/routine-<date>`, and no other PR's: that prefix is how the next run knows it. If one is still open, rebuild its branch from `main` and force-push it instead of opening another, keeping a maintainer's changes: a group they dropped stays out.
 4. Give each of these with an update its own commit, so each can be reviewed and dropped alone, and put every other patch and minor in one more:
    - `@mdxeditor/editor`, `lexical`, and `@lexical/*`. Lexical moves only to the version MDXEditor resolves, never ahead of it: `suite/test/markdown-dependencies.test.mjs` fails on two copies.
    - `monaco-editor`.
