@@ -1,11 +1,11 @@
 ---
 name: dependency-update
-description: Open the PRs that update this repository's npm dependencies and GitHub Actions pins, either the weekly routine batch or the fix for a published advisory. Use for "update dependencies", "bump X", a `pnpm audit` finding, or a security alert, by hand or from tend.
+description: Open the PRs that update this repository's npm dependencies and GitHub Actions pins, either the one weekly routine PR or the fix for a published advisory. Use for "update dependencies", "bump X", a `pnpm audit` finding, or a security alert, by hand or from tend.
 ---
 
 # Update dependencies
 
-No other bot updates dependencies here, so this file is the whole policy. Skip a package an open PR already updates. Never merge.
+No other bot updates dependencies here, so this file is the whole policy. Skip a package an open PR already updates, unless that PR is the routine one (**Routine**, step 3). Never merge.
 
 - **Release age**: at least one day, which `minimumReleaseAge` in `pnpm-workspace.yaml` enforces for npm. Never lower it or pass a flag that skips it.
 - **Majors**: report them, never open them.
@@ -26,21 +26,23 @@ Open one PR per run for all advisories, unless one needs a migration. When a fix
 
 1. List candidates with `pnpm outdated -r`. It omits overrides: compare the pins under `overrides:` with their latest releases, and delete an override whose selector no longer matches anything.
 2. Read the release notes between the two versions for every direct dependency. Projects publish security fixes there that raise no advisory. Put such a fix in its own PR, opened first.
-3. Open one PR for every patch and minor that belongs to no group below. Drop a package that fails the tests from the batch, and give the failure in the PR body.
-4. Open a separate PR for each of these with an update:
+3. Open one PR for the rest of the run. Name its branch `deps/routine-<date>`, and no other PR's: that prefix is how the next run knows it. If one is still open, rebuild its branch from `main` and force-push it instead of opening another, keeping a maintainer's changes: a group they dropped stays out.
+4. Give each of these with an update its own commit, so each can be reviewed and dropped alone, and put every other patch and minor in one more:
    - `@mdxeditor/editor`, `lexical`, and `@lexical/*`. Lexical moves only to the version MDXEditor resolves, never ahead of it: `suite/test/markdown-dependencies.test.mjs` fails on two copies.
    - `monaco-editor`.
    - `mermaid`, at one version in `suite` and `site`.
    - Node.js and pnpm (`packageManager`).
    - GitHub Actions in `ci.yml`, `release.yml`, and `setup:` in `.config/tend.yaml`: a full commit SHA with its version in the comment, at least a day old. Leave `tend-*.yaml` to tend, which generates them: after changing `setup:`, run `uvx tend@latest init`.
-5. Keep `react`, `react-dom`, and their `@types` in one PR, whichever it is.
-6. List pending majors in the run's summary, each with what it would take.
+5. Keep `react`, `react-dom`, and their `@types` in one commit, whichever it is.
+6. When an update fails the tests, drop its package or group from the PR, and give the failure in the PR body. Drop one by regenerating the lockfile without it, never by reverting its commit alone: groups share lockfile entries.
+7. List pending majors in the run's summary, each with what it would take.
 
 ## Making the change
 
 - **Where a range already admits the release**: `pnpm update -r --lockfile-only --no-save --depth Infinity <pkgs>`, then `pnpm install`. For an exact pin, edit `package.json` or `pnpm-workspace.yaml` first. Never edit `pnpm-lock.yaml` by hand.
 - **Raise a range in `dependencies` of `api`, `scaffold`, or `suite` only when the code needs the newer version**: those packages are published, and their users resolve the range. `api` has no runtime dependencies and never gains one.
 - Read the lockfile diff before committing: every changed package must be one you meant to move, or a dependency of one.
+- **Merging `main` into a dependency PR**: resolve `package.json` and `pnpm-workspace.yaml` by hand, take `main`'s `pnpm-lock.yaml`, then run the PR's update again, as above, for every package its body lists that `main` still has below the listed version, pinned to the listed version (`<pkg>@<version>`) so the rerun can't move past it. pnpm refuses a version for a package that is only transitive: leave the version off, and put the version it lands on in the PR body. Re-resolving `main`'s lockfile alone leaves a lockfile-only bump at the old version wherever the range still admits it, and CI stays green. Before pushing, check that every listed package is at its listed version or newer, and that the lockfile diff against `main` moves nothing backwards.
 - Run `pnpm test` at the root. The tests do not show how a viewer looks, so for Monaco, Mermaid, and MDXEditor say in the PR what a maintainer should open and check.
 - Add an entry under Unreleased in `CHANGELOG.md` for a security fix or anything a user of the Tools would notice. Never raise a package's `version`: that is a release (`RELEASING.md`).
 
