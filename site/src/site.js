@@ -1,4 +1,4 @@
-import { CARET_LEFT, CARET_RIGHT, CLOSE } from './icons.mjs';
+import { CARET_LEFT, CARET_RIGHT, CLOSE, svgIcon } from './icons.mjs';
 
 // Every page: a heading's # link copies the section's address as well as
 // following it, and says so beside the link and to a screen reader.
@@ -112,15 +112,14 @@ for (const row of document.querySelectorAll('.shots')) {
 // with its alt text. Arrow keys and the buttons step through its row; Escape,
 // the close button, or a click outside the image closes it. A modified click
 // still opens the file itself.
-const icon = (d) => `<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 256 256"><path fill="currentColor" d="${d}"/></svg>`;
 let viewer;
 function openViewer(shots, index) {
   if (!viewer) {
     viewer = document.createElement('dialog');
     viewer.className = 'viewer';
     viewer.innerHTML = `<div class="viewer-stage"><img alt=""></div>
-<div class="viewer-bar"><p class="viewer-caption" aria-hidden="true"></p><div class="viewer-nav"><button type="button" class="viewer-prev" aria-label="Previous screenshot">${icon(CARET_LEFT)}</button><button type="button" class="viewer-next" aria-label="Next screenshot">${icon(CARET_RIGHT)}</button></div></div>
-<button type="button" class="viewer-close" aria-label="Close">${icon(CLOSE)}</button>`;
+<div class="viewer-bar"><p class="viewer-caption" aria-hidden="true"></p><div class="viewer-nav"><button type="button" class="viewer-prev" aria-label="Previous screenshot">${svgIcon(CARET_LEFT)}</button><button type="button" class="viewer-next" aria-label="Next screenshot">${svgIcon(CARET_RIGHT)}</button></div></div>
+<button type="button" class="viewer-close" aria-label="Close">${svgIcon(CLOSE)}</button>`;
     document.body.append(viewer);
     viewer.querySelector('.viewer-close').addEventListener('click', () => viewer.close());
     viewer.querySelector('.viewer-prev').addEventListener('click', () => viewer.show?.(-1));
