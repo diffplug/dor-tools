@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { buildViewerAssets } from './build-viewer.mjs';
 
 // Runs after tsc: the self-contained Node runtime replaces tsc's re-export
-// `dist/runtime.js`, and the Monaco and Markdown pages land beside it in
+// `dist/runtime.js`, and the viewer pages' assets land beside it in
 // `dist/viewer`, whose files `viewerAsset` serves by name.
 const absWorkingDir = fileURLToPath(new URL('../', import.meta.url));
 await Promise.all([

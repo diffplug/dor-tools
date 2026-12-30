@@ -1,5 +1,6 @@
 import { viewerTitle } from './file-viewer-format.js';
 import { escapeHtml } from '@dor-tools/scaffold/shared';
+import { pageHead } from './page-head.js';
 
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 type Ordered = { dir: boolean; folded: string; entry: { name: string } };
@@ -484,7 +485,7 @@ const SCRIPT = `(function () {
  * the markup. With no file manager, as in a browser alone, it has no menu. */
 export function folderViewerPage(root: string, fileManager = ''): string {
   const name = escapeHtml(viewerTitle(root));
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${name}</title><style>${STYLE}</style><link rel="stylesheet" href="assets/tooltip.css"></head>`
+  return pageHead(viewerTitle(root), `<style>${STYLE}</style><link rel="stylesheet" href="assets/tooltip.css">`)
     + `<body><header><span id="root" data-tip-text="${escapeHtml(root)}">${name}</span>`
     + '<button type="button" id="show" aria-pressed="true" data-tip="Show ignored files">Ignored</button><button type="button" id="collapse" aria-label="Collapse all folders" data-tip="Collapse all folders"><svg viewBox="0 0 16 16"><path d="M3 1h11l1 1v10h-1V2H3zM1 4h11l1 1v9l-1 1H1l-1-1V5zm0 1v9h11V5zm2 4V8h7v1z"/></svg></button><button type="button" id="refresh" aria-label="Refresh" data-tip="Refresh"><svg viewBox="0 0 16 16"><path d="M13 2v4H9l1.5-1.5A4.5 4.5 0 1 0 12.4 9h1A5.5 5.5 0 1 1 11.2 3.8z"/></svg></button></header>'
     + `<ul id="tree" role="tree" tabindex="0" aria-label="${name}"></ul><div id="status" role="status"></div><div id="menu" role="menu" hidden data-manager="${escapeHtml(fileManager)}"></div><script>${SCRIPT}</script><script src="assets/tooltip.js"></script></body></html>`;
