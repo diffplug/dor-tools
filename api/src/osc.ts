@@ -119,14 +119,33 @@ export function validToolServePath(value: unknown): value is string {
     && !new URLSearchParams(value.split('#', 1)[0].split('?').slice(1).join('?')).has(REHYDRATE_PARAM);
 }
 
-export interface ToolState { dirty: boolean }
+/** The one chat a Tool's page shows: `owner` names the program that drives it,
+ *  such as `t3`, and `id` is that owner's id for it. */
+export interface ToolChat { owner: string; id: string }
+
+const CHAT_OWNER = /^[a-z][a-z0-9]{0,31}$/;
+const CHAT_ID = /^[\w.:-]{1,256}$/;
+
+function validToolChat(value: unknown): value is ToolChat {
+  return isRecord(value) && typeof value.owner === 'string' && CHAT_OWNER.test(value.owner)
+    && typeof value.id === 'string' && CHAT_ID.test(value.id);
+}
+
+/** What the Tool's page is in now: its unsaved state, and the one chat it shows, if any. */
+export interface ToolState {
+  dirty: boolean;
+  chat?: ToolChat;
+}
 
 /** Parse a `state` report; `content` is everything after `367;`. State is
  * independent of serving metadata. Reject unsupported versions and non-booleans
- * rather than treating absent or invalid data as clean. */
+ * rather than treating absent or invalid data as clean. Each report replaces the
+ * last whole, so an absent or invalid `chat` is none. */
 export function parseToolState(content: string): ToolState | null {
   const record = parseToolPayload(content, 'state');
-  return record && record.v === 1 && typeof record.dirty === 'boolean' ? { dirty: record.dirty } : null;
+  if (!record || record.v !== 1 || typeof record.dirty !== 'boolean') return null;
+  const { chat } = record;
+  return { dirty: record.dirty, ...(validToolChat(chat) ? { chat: { owner: chat.owner, id: chat.id } } : {}) };
 }
 
 /** Where an `open` shows its target: `preview`, the host's reusable preview
@@ -252,10 +271,12 @@ export function serveSequence({ port, path, save, dehydrate }: ServeOptions, key
   }, key);
 }
 
-/** The `state` report a Tool writes whenever its unsaved state changes. */
-export function stateSequence({ dirty }: ToolState, key: string): string {
+/** The `state` report a Tool writes whenever its unsaved state or its chat changes,
+ * each one replacing the last. Throws on a value the host would ignore. */
+export function stateSequence({ dirty, chat }: ToolState, key: string): string {
   if (typeof dirty !== 'boolean') throw new TypeError('dirty must be a boolean');
-  return sequence('state', { v: 1, dirty }, key);
+  if (chat !== undefined && !validToolChat(chat)) throw new RangeError(`not a chat: ${JSON.stringify(chat)}`);
+  return sequence('state', { v: 1, dirty, ...(chat ? { chat: { owner: chat.owner, id: chat.id } } : {}) }, key);
 }
 
 /** The `open` request a Tool writes to show `path` in the preview pane, in
@@ -275,35 +296,6 @@ export function filesSequence({ files }: ToolFiles, key: string): string {
   const bad = files.find(file => !validToolFile(file));
   if (bad !== undefined) throw new RangeError(`not a labeled absolute path: ${JSON.stringify(bad)}`);
   return sequence('files', { v: 1, files: files.map(({ path, label }) => ({ label, path })) }, key);
-}
-
-/** The one chat a Tool's page shows: `owner` names the program that drives it,
- *  such as `t3`, and `id` is that owner's id for it. */
-export interface ToolChat { owner: string; id: string }
-
-const CHAT_OWNER = /^[a-z][a-z0-9]{0,31}$/;
-const CHAT_ID = /^[\w.:-]{1,256}$/;
-
-function validToolChat(value: unknown): value is ToolChat {
-  return isRecord(value) && typeof value.owner === 'string' && CHAT_OWNER.test(value.owner)
-    && typeof value.id === 'string' && CHAT_ID.test(value.id);
-}
-
-/** Parse a `chat` report; `content` is everything after `367;`. `chat` is null
- * when the Tool shows no one chat. Neither `owner` nor `id` alone is a chat, so
- * one without the other refuses the message. */
-export function parseToolChat(content: string): { chat: ToolChat | null } | null {
-  const record = parseToolPayload(content, 'chat');
-  if (!record || record.v !== 1) return null;
-  if (record.owner === undefined && record.id === undefined) return { chat: null };
-  return validToolChat(record) ? { chat: { owner: record.owner, id: record.id } } : null;
-}
-
-/** The `chat` report a Tool writes whenever the chat it shows changes, null when
- * it shows none. Throws on a value the host would ignore. */
-export function chatSequence(chat: ToolChat | null, key: string): string {
-  if (chat !== null && !validToolChat(chat)) throw new RangeError(`not a chat: ${JSON.stringify(chat)}`);
-  return sequence('chat', chat === null ? { v: 1 } : { v: 1, owner: chat.owner, id: chat.id }, key);
 }
 
 export interface ToolDehydrate {

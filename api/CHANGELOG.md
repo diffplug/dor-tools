@@ -8,8 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 
 ### Added
 
-- The protocol gains a `chat` message: a Tool says which one chat its page shows, by the program that drives it and that program's id for it, such as `{"v": 1, "owner": "t3", "id": "<thread>"}`, or `{"v": 1}` when it shows none. A host can then count the Tool's pane as showing that chat. A host that does not know it ignores it.
-- `@dor-tools/api`: add `chatSequence`, `parseToolChat`, and `ToolChat`.
+- `state` gains an optional `chat`: the one chat the Tool's page shows, by the program that drives it and that program's id for it, such as `{"v": 1, "dirty": false, "chat": {"owner": "t3", "id": "<thread>"}}`. A host can then count the Tool's pane as showing that chat. Each `state` replaces the last whole, so one without `chat` shows none. A host that does not know the field ignores it. `dirty` also covers work not yet sent, such as a typed prompt.
+- `@dor-tools/api`: `ToolState` and `stateSequence` carry `chat`, `parseToolState` reads it, and `ToolChat` names its shape.
 
 ## [1.1.0] - 2026-12-15
 

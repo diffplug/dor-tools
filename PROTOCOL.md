@@ -67,7 +67,7 @@ A Tool writes a message to its terminal as one escape sequence. The spaces here 
 ESC ] 367 ; <verb> ; <json> ; <key> ESC \
 ```
 
-- `<verb>` is `serve`, `state`, `files`, `chat`, `open`, or `dehydrate`.
+- `<verb>` is `serve`, `state`, `files`, `open`, or `dehydrate`.
 - `<json>` is one JSON object of at most 4,096 bytes, with `"v": 1`. A host ignores a message without it, one whose `v` it does not speak, and any field it does not know.
 - `<key>` is the run's [key](#the-runs-key). It holds no `;`, so a host takes it from after the last `;`, and the JSON may hold `;` in its strings.
 - The sequence ends at `ESC \`, the standard string terminator, which no terminal sounds. A host also accepts `BEL`. A Tool writes no raw control character inside it: JSON already escapes U+0000 to U+001F, and a Tool escapes U+007F to U+009F as `\u00XX` too, since one of those can end the sequence early.
@@ -116,9 +116,22 @@ Written once the Tool's server is listening, and again whenever a field changes.
 
 ```json
 {"v": 1, "dirty": true}
+{"v": 1, "dirty": false, "chat": {"owner": "t3", "id": "thread-1"}}
 ```
 
-Written whenever the Tool's unsaved state changes. A host starts each run not knowing, and takes the latest report. A report is never a save and never permission to stop the Tool.
+What the Tool's page is in now. Written whenever any of it changes.
+
+| Field | Type | Meaning |
+| - | - | - |
+| `dirty` | boolean | the page holds work the user has not saved or sent, such as an edited file or a typed prompt |
+| `chat` | object | the one chat the page shows, such as a thread of an agent coordinator; absent when it shows none, as a list of chats, a draft, or a settings page |
+| `chat.owner` | string | the program that drives the chat, such as `t3`: 1 to 32 lowercase letters and digits, starting with a letter |
+| `chat.id` | string | that owner's id for the chat: 1 to 256 letters, digits, `_`, `.`, `:` and `-` |
+
+- **Each `state` replaces the one before it whole**: a field it leaves out is gone. A host starts each run not knowing, and takes the latest report.
+- A message without a boolean `dirty` is malformed. A host ignores an invalid `chat` alone, reading it as none.
+- A report is never a save and never permission to stop the Tool.
+- **A host may count the Tool's pane as showing the chat**, for example to bring it forward instead of opening the chat again. It never reads it as permission to drive the chat or as the Tool's identity, and one that does not know the owner may ignore it.
 
 ### `files`
 
@@ -162,24 +175,6 @@ What the Tool has open, in the order to show it. Written whenever the list chang
 - What a `fragment` names is the target Tool's to decide. For a Markdown heading, use the rule GitHub does, so that two Tools agree: lowercase the heading's text, drop every character but letters, digits, `_`, `-`, and spaces, turn each space into `-`, and give a repeat `-1`, `-2`, and so on.
 - **A `slot` names a preview pane, and grants nothing.** Every Tool naming the same `slot` shares its pane, so a Tool shown in a slot can name that slot again to be replaced there by what it opens, as `place: "self"` would replace it. A host that does not know `slot` opens that target in another pane, so a Tool never depends on being replaced. One that wants a pane of its own names something no other Tool would, such as its project's path. Slots are as wide as the host's preview pane: in Dormouse, one Workspace's. A host that knows `slot` checks it wherever it appears: an invalid one makes the whole message malformed, whatever its `place`, and the host ignores the message. It places by `slot` only on `place: "preview"`, and ignores a valid one on another `place`. An older host that does not know `slot` ignores the field, as any unknown field, and a host with one preview pane shows every preview there.
 - **`place: "self"` stops the sender.** The host checks that it can open the target, asks the user if the Tool reported `dirty: true`, then [interrupts the Tool](#stopping-and-restoring) and puts the target in its pane. From a Tool that was not started on a file or folder, there is nothing for Back to return to, so the host opens the target in another pane and leaves the Tool running. It stops nothing when the Tool or another pane already shows the target; it shows that pane.
-
-### `chat`
-
-```json
-{"v": 1, "owner": "t3", "id": "thread-1"}
-{"v": 1}
-```
-
-Which one chat the Tool's page shows, such as a thread of an agent coordinator. Written whenever that changes.
-
-| Field | Type | Meaning |
-| - | - | - |
-| `owner` | string | the program that drives the chat, such as `t3`: 1 to 32 lowercase letters and digits, starting with a letter |
-| `id` | string | that owner's id for the chat: 1 to 256 letters, digits, `_`, `.`, `:` and `-` |
-
-- **Each `chat` replaces the one before it.** A host starts each run with no chat. `{"v": 1}` with neither field says the page shows no one chat, as a list of chats, a new draft or a settings page does. One field without the other makes the message malformed.
-- **A host may count the Tool's pane as showing that chat**, for example to bring it forward instead of opening the chat again. It never reads the report as permission to drive the chat or as the Tool's identity.
-- A host need not know the owner. One that does not may ignore the report.
 
 ### `dehydrate`
 

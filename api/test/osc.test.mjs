@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { chatSequence, dehydrateSequence, filesSequence, parseToolChat, parseToolFiles, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment, validToolSlot } from '../dist/osc.js';
+import { dehydrateSequence, filesSequence, parseToolFiles, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment, validToolSlot } from '../dist/osc.js';
 
 const serve = payload => `serve;${JSON.stringify({ v: 1, ...payload })}`;
 /** A run's key. */
@@ -482,14 +482,15 @@ describe('the run\'s key', () => {
   });
 });
 
-test('chat reports the one chat a Tool shows, or none', () => {
+test('state carries the one chat a Tool shows, replacing the last whole', () => {
   const chat = { owner: 't3', id: 'import:codex:thread-1.a_b' };
-  assert.deepEqual(parseToolChat(content(chatSequence(chat, K))), { chat });
-  assert.deepEqual(parseToolChat(content(chatSequence(null, K))), { chat: null });
-  assert.deepEqual(parseToolChat('chat;{"v":1,"owner":"t3","id":"x","later":1}'), { chat: { owner: 't3', id: 'x' } });
-  for (const bad of [{ owner: 't3' }, { id: 'x' }, { owner: 'T3', id: 'x' }, { owner: 't3', id: 'a/b' }, { owner: 't3', id: '' }, { owner: 't_3', id: 'x' }, { owner: 't3', id: 'x'.repeat(257) }]) {
-    assert.equal(parseToolChat(`chat;${JSON.stringify({ v: 1, ...bad })}`), null, JSON.stringify(bad));
-    if (bad.owner !== undefined && bad.id !== undefined) assert.throws(() => chatSequence(bad, K), RangeError);
+  assert.deepEqual(parseToolState(content(stateSequence({ dirty: true, chat }, K))), { dirty: true, chat });
+  assert.deepEqual(parseToolState(content(stateSequence({ dirty: false }, K))), { dirty: false });
+  assert.deepEqual(parseToolState('state;{"v":1,"dirty":false,"chat":{"owner":"t3","id":"x","later":1}}'), { dirty: false, chat: { owner: 't3', id: 'x' } });
+  for (const bad of [{ owner: 't3' }, { id: 'x' }, { owner: 'T3', id: 'x' }, { owner: 't3', id: 'a/b' }, { owner: 't3', id: '' }, { owner: 't_3', id: 'x' }, { owner: 't3', id: 'x'.repeat(257) }, 'chat:t3_x']) {
+    // An invalid chat is none; the report's dirty state still stands.
+    assert.deepEqual(parseToolState(`state;${JSON.stringify({ v: 1, dirty: true, chat: bad })}`), { dirty: true }, JSON.stringify(bad));
+    assert.throws(() => stateSequence({ dirty: true, chat: bad }, K), RangeError);
   }
-  assert.equal(parseToolChat('chat;{"v":2,"owner":"t3","id":"x"}'), null);
+  assert.equal(parseToolState('state;{"v":1,"chat":{"owner":"t3","id":"x"}}'), null);
 });
