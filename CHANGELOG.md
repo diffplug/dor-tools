@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 ### Fixed
 
 - `@dor-tools/suite`: the Markdown Tool's editor, MDXEditor, is updated to 4.6.8. Copying rich text no longer copies a hidden frontmatter block, deleting a table column keeps the other columns' alignment, the icon-only table buttons have accessible labels, and dragging an image in a document works more reliably.
+- `@dor-tools/suite`: the Markdown Tool's frontmatter editor loads frontmatter with js-yaml 4.3.3, which fixes [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j): opening the frontmatter editor on frontmatter that repeats aliases inside sequence keys could use enough memory to crash the Markdown page.
 
 ## [1.0.1] - 2026-12-15
 

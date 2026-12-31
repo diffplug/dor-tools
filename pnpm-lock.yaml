@@ -183,6 +183,7 @@ settings:
 
 overrides:
   mermaid@11>katex@<0.18.2: 0.19.2
+  '@mdxeditor/editor@4>js-yaml@<4.3.3': 4.3.3
 
 importers:
 
@@ -1853,8 +1854,8 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   jsdom@31.3.0:
@@ -3207,7 +3208,7 @@ snapshots:
       cm6-theme-basic-light: 0.2.0(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)(@lezer/highlight@1.2.5)
       codemirror: 6.0.2
       downshift: 7.6.2(react@19.3.1)
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       lexical: 0.48.0(typescript@7.1.2)
       mdast-util-directive: 3.2.1
       mdast-util-from-markdown: 2.1.0
@@ -4242,7 +4243,7 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
