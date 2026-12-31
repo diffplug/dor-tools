@@ -175,7 +175,7 @@ Which one chat the Tool's page shows, such as a thread of an agent coordinator. 
 | Field | Type | Meaning |
 | - | - | - |
 | `owner` | string | the program that drives the chat, such as `t3`: 1 to 32 lowercase letters and digits, starting with a letter |
-| `id` | string | that owner's id for the chat: 1 to 256 letters, digits, `_`, `.` and `-` |
+| `id` | string | that owner's id for the chat: 1 to 256 letters, digits, `_`, `.`, `:` and `-` |
 
 - **Each `chat` replaces the one before it.** A host starts each run with no chat. `{"v": 1}` with neither field says the page shows no one chat, as a list of chats, a new draft or a settings page does. One field without the other makes the message malformed.
 - **A host may count the Tool's pane as showing that chat**, for example to bring it forward instead of opening the chat again. It never reads the report as permission to drive the chat or as the Tool's identity.

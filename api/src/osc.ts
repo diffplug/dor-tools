@@ -282,7 +282,7 @@ export function filesSequence({ files }: ToolFiles, key: string): string {
 export interface ToolChat { owner: string; id: string }
 
 const CHAT_OWNER = /^[a-z][a-z0-9]{0,31}$/;
-const CHAT_ID = /^[\w.-]{1,256}$/;
+const CHAT_ID = /^[\w.:-]{1,256}$/;
 
 function validToolChat(value: unknown): value is ToolChat {
   return isRecord(value) && typeof value.owner === 'string' && CHAT_OWNER.test(value.owner)

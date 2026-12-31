@@ -483,7 +483,7 @@ describe('the run\'s key', () => {
 });
 
 test('chat reports the one chat a Tool shows, or none', () => {
-  const chat = { owner: 't3', id: 'thread-1.a_b' };
+  const chat = { owner: 't3', id: 'import:codex:thread-1.a_b' };
   assert.deepEqual(parseToolChat(content(chatSequence(chat, K))), { chat });
   assert.deepEqual(parseToolChat(content(chatSequence(null, K))), { chat: null });
   assert.deepEqual(parseToolChat('chat;{"v":1,"owner":"t3","id":"x","later":1}'), { chat: { owner: 't3', id: 'x' } });
