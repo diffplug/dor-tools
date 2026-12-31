@@ -277,6 +277,35 @@ export function filesSequence({ files }: ToolFiles, key: string): string {
   return sequence('files', { v: 1, files: files.map(({ path, label }) => ({ label, path })) }, key);
 }
 
+/** The one chat a Tool's page shows: `owner` names the program that drives it,
+ *  such as `t3`, and `id` is that owner's id for it. */
+export interface ToolChat { owner: string; id: string }
+
+const CHAT_OWNER = /^[a-z][a-z0-9]{0,31}$/;
+const CHAT_ID = /^[\w.-]{1,256}$/;
+
+function validToolChat(value: unknown): value is ToolChat {
+  return isRecord(value) && typeof value.owner === 'string' && CHAT_OWNER.test(value.owner)
+    && typeof value.id === 'string' && CHAT_ID.test(value.id);
+}
+
+/** Parse a `chat` report; `content` is everything after `367;`. `chat` is null
+ * when the Tool shows no one chat. Neither `owner` nor `id` alone is a chat, so
+ * one without the other refuses the message. */
+export function parseToolChat(content: string): { chat: ToolChat | null } | null {
+  const record = parseToolPayload(content, 'chat');
+  if (!record || record.v !== 1) return null;
+  if (record.owner === undefined && record.id === undefined) return { chat: null };
+  return validToolChat(record) ? { chat: { owner: record.owner, id: record.id } } : null;
+}
+
+/** The `chat` report a Tool writes whenever the chat it shows changes, null when
+ * it shows none. Throws on a value the host would ignore. */
+export function chatSequence(chat: ToolChat | null, key: string): string {
+  if (chat !== null && !validToolChat(chat)) throw new RangeError(`not a chat: ${JSON.stringify(chat)}`);
+  return sequence('chat', chat === null ? { v: 1 } : { v: 1, owner: chat.owner, id: chat.id }, key);
+}
+
 export interface ToolDehydrate {
   /** The `state` the Tool wrote, as JSON, and nothing else from its message;
    *  absent when it kept nothing (`{"v":1}`). */

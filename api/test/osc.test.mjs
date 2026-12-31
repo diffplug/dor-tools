@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { dehydrateSequence, filesSequence, parseToolFiles, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment, validToolSlot } from '../dist/osc.js';
+import { chatSequence, dehydrateSequence, filesSequence, parseToolChat, parseToolFiles, keyedToolContent, TOOL_KEY_ENV, validToolKey, openSequence, parseToolAnnounce, parseToolDehydrate, parseToolOpen, parseToolSaveReply, parseToolState, readRehydrateParam, REHYDRATE_PARAM, REHYDRATE_PARAM_LIMIT, rehydrateUrl, serveSequence, withoutRehydrateParam, stateSequence, TOOL_PAYLOAD_LIMIT, TOOL_SAVE_REPLY_LIMIT, toolSaveReply, validToolFragment, validToolSlot } from '../dist/osc.js';
 
 const serve = payload => `serve;${JSON.stringify({ v: 1, ...payload })}`;
 /** A run's key. */
@@ -480,4 +480,16 @@ describe('the run\'s key', () => {
       assert.throws(() => dehydrateSequence(undefined, key), RangeError);
     }
   });
+});
+
+test('chat reports the one chat a Tool shows, or none', () => {
+  const chat = { owner: 't3', id: 'thread-1.a_b' };
+  assert.deepEqual(parseToolChat(content(chatSequence(chat, K))), { chat });
+  assert.deepEqual(parseToolChat(content(chatSequence(null, K))), { chat: null });
+  assert.deepEqual(parseToolChat('chat;{"v":1,"owner":"t3","id":"x","later":1}'), { chat: { owner: 't3', id: 'x' } });
+  for (const bad of [{ owner: 't3' }, { id: 'x' }, { owner: 'T3', id: 'x' }, { owner: 't3', id: 'a/b' }, { owner: 't3', id: '' }, { owner: 't_3', id: 'x' }, { owner: 't3', id: 'x'.repeat(257) }]) {
+    assert.equal(parseToolChat(`chat;${JSON.stringify({ v: 1, ...bad })}`), null, JSON.stringify(bad));
+    if (bad.owner !== undefined && bad.id !== undefined) assert.throws(() => chatSequence(bad, K), RangeError);
+  }
+  assert.equal(parseToolChat('chat;{"v":2,"owner":"t3","id":"x"}'), null);
 });

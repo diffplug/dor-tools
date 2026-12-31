@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 
 ## [Unreleased]
 
+### Added
+
+- The protocol gains a `chat` message: a Tool says which one chat its page shows, by the program that drives it and that program's id for it, such as `{"v": 1, "owner": "t3", "id": "<thread>"}`, or `{"v": 1}` when it shows none. A host can then count the Tool's pane as showing that chat. A host that does not know it ignores it.
+- `@dor-tools/api`: add `chatSequence`, `parseToolChat`, and `ToolChat`.
+
 ## [1.1.0] - 2026-12-15
 
 ### Added

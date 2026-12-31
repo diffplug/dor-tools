@@ -6,7 +6,7 @@ A Tool is a command that runs on your machine. Being listed here is not a review
 
 ## Tools
 
-### [dor-ttt](https://github.com/diffplug/dor-ttt/tree/HEAD/dor-tools/ttt)
+### [dor-ttt](https://github.com/diffplug/dor-ttt)
 
 *T3 Code's threads, as Dormouse panes*
 
