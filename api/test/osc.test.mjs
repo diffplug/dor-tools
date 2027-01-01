@@ -481,3 +481,16 @@ describe('the run\'s key', () => {
     }
   });
 });
+
+test('state carries the one chat a Tool shows, replacing the last whole', () => {
+  const chat = { owner: 't3', id: 'import:codex:thread-1.a_b' };
+  assert.deepEqual(parseToolState(content(stateSequence({ dirty: true, chat }, K))), { dirty: true, chat });
+  assert.deepEqual(parseToolState(content(stateSequence({ dirty: false }, K))), { dirty: false });
+  assert.deepEqual(parseToolState('state;{"v":1,"dirty":false,"chat":{"owner":"t3","id":"x","later":1}}'), { dirty: false, chat: { owner: 't3', id: 'x' } });
+  for (const bad of [{ owner: 't3' }, { id: 'x' }, { owner: 'T3', id: 'x' }, { owner: 't3', id: 'a/b' }, { owner: 't3', id: '' }, { owner: 't_3', id: 'x' }, { owner: 't3', id: 'x'.repeat(257) }, 'chat:t3_x']) {
+    // An invalid chat is none; the report's dirty state still stands.
+    assert.deepEqual(parseToolState(`state;${JSON.stringify({ v: 1, dirty: true, chat: bad })}`), { dirty: true }, JSON.stringify(bad));
+    assert.throws(() => stateSequence({ dirty: true, chat: bad }, K), RangeError);
+  }
+  assert.equal(parseToolState('state;{"v":1,"chat":{"owner":"t3","id":"x"}}'), null);
+});

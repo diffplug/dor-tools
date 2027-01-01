@@ -116,9 +116,22 @@ Written once the Tool's server is listening, and again whenever a field changes.
 
 ```json
 {"v": 1, "dirty": true}
+{"v": 1, "dirty": false, "chat": {"owner": "t3", "id": "thread-1"}}
 ```
 
-Written whenever the Tool's unsaved state changes. A host starts each run not knowing, and takes the latest report. A report is never a save and never permission to stop the Tool.
+What the Tool's page is in now. Written whenever any of it changes.
+
+| Field | Type | Meaning |
+| - | - | - |
+| `dirty` | boolean | the page holds work the user has not saved or sent, such as an edited file or a typed prompt |
+| `chat` | object | the one chat the page shows, such as a thread of an agent coordinator; absent when it shows none, as a list of chats, a draft, or a settings page |
+| `chat.owner` | string | the program that drives the chat, such as `t3`: 1 to 32 lowercase letters and digits, starting with a letter |
+| `chat.id` | string | that owner's id for the chat: 1 to 256 letters, digits, `_`, `.`, `:` and `-` |
+
+- **Each `state` replaces the one before it whole**: a field it leaves out is gone. A host starts each run not knowing, and takes the latest report.
+- A message without a boolean `dirty` is malformed. A host ignores an invalid `chat` alone, reading it as none.
+- A report is never a save and never permission to stop the Tool.
+- **A host may count the Tool's pane as showing the chat**, for example to bring it forward instead of opening the chat again. It never reads it as permission to drive the chat or as the Tool's identity, and one that does not know the owner may ignore it.
 
 ### `files`
 
