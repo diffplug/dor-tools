@@ -22,6 +22,8 @@ test('a host keeps each valid chat of a listing, bounded, and drops an invalid o
     chat({ id: 'bad-time', updated: 'yesterday' }),
     chat({ id: 'bad-open', open: ['a\nb'] }),
     chat({ id: 'no-open', open: undefined }),
+    // 2,048 characters, but three bytes each.
+    chat({ id: 'wide-open', open: ['界'.repeat(2048)] }),
   ] });
   assert.deepEqual(listed.chats.map((entry) => entry.id), ['thread-1', 'sub']);
   assert.equal(listed.chats[0].title, `a ${'x'.repeat(198)}`);
@@ -39,6 +41,15 @@ test('show may find nothing; read and fork always name their chat', () => {
   const read = reply('read', { chat: chat(), messages: [{ role: 'user', text: 'ask\nmore' }, { role: 'system', text: 'x' }, { role: 'tool', text: 7 }, { role: 'summary', text: 'recap' }] });
   assert.deepEqual(read.messages, [{ role: 'user', text: 'ask\nmore' }, { role: 'summary', text: 'recap' }]);
   assert.equal(reply('read', { chat: chat() }), null);
+});
+
+test('a message keeps its lines and tabs, loses every other control character, and is cut when huge', () => {
+  const text = (value) => reply('read', { chat: chat(), messages: [{ role: 'assistant', text: value }] }).messages.map((message) => message.text);
+  assert.deepEqual(text('one\r\ntwo\rthree\n\tfour'), ['one\ntwo\nthree\n\tfour']);
+  assert.deepEqual(text('\x1b]52;c;aGk=\x07\x1b[2Jclean\u009b'), [']52;c;aGk=[2Jclean']);
+  assert.deepEqual(text('\x1b\x07'), []);
+  const [cut] = text(`${'a'.repeat(1024 * 1024 - 1)}😀`);
+  assert.equal(cut.length, 1024 * 1024 - 1);
 });
 
 test('an error reply names its code, and a malformed one is nothing', () => {

@@ -17,3 +17,10 @@ export function sanitizeText(input: string, limit: number): string | null {
   if (!collapsed) return null;
   return collapsed.length <= limit ? collapsed : Array.from(collapsed).slice(0, limit).join('');
 }
+
+const encoder = new TextEncoder();
+/** Whether `value` fits `limit` UTF-8 bytes; one past `limit` UTF-16 units
+ *  cannot, so it is never encoded. */
+export function withinBytes(value: string, limit: number): boolean {
+  return value.length <= limit && encoder.encode(value).length <= limit;
+}

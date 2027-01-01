@@ -332,7 +332,7 @@ A Tool that shows an agent coordinator's chats, such as T3 Code's threads, can *
 - **The command runs with the user's environment but never a `DOR_TOOL_KEY`**, outside any terminal, and is no run of the Tool. How a host learns of it is as much its own as [declaring a Tool](#not-in-10); Dormouse reads `chats` in the Tool's `dormouse.yml` entry.
 - **The owner's name** follows [`state`](#state)'s `chat.owner`, and each id its `chat.id`. A host names a chat by the two, as Dormouse's `chat:t3_thread-1`. A host keeps its own owners' names, and ignores a Tool that declares a name already taken.
 - `list` answers every chat a person started, and with `all: true`, those other agents started too. `show`, `read`, and `fork` name one by `id`. **`fork` alone changes anything**: it makes a new branch of the chat and answers it. A host asks it only when its user does.
-- `read`'s messages are oldest first. `role` is `user`, `assistant`, `tool` (one line per tool call), or `summary` (a recap of what came before); a host drops any other.
+- `read`'s messages are oldest first. `role` is `user`, `assistant`, `tool` (one line per tool call), or `summary` (a recap of what came before); a host drops any other. A message's `text` keeps its line breaks and tabs; a host drops its other control characters, reads a carriage return as a line break, and may cut one past a million characters.
 - An error's `code` is `unavailable` (what the Tool reaches is not running), `not_found`, or `failed`, and its `message` is for the user. A host lists the other owners' chats without an owner that cannot answer.
 - A host may give up on a command that has not answered. Dormouse waits 30 seconds.
 

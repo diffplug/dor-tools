@@ -10,7 +10,7 @@
  */
 
 import { validChatId, validChatOwner, validToolOpenPath } from './osc.js';
-import { isRecord, sanitizeText } from './sanitize.js';
+import { isRecord, sanitizeText, withinBytes } from './sanitize.js';
 
 export { validChatId, validChatOwner };
 
@@ -63,12 +63,16 @@ export type ChatReply =
 /** Cap, in UTF-8 bytes, on a reply a host reads: a whole chat's messages fit. */
 export const CHAT_REPLY_LIMIT = 64 * 1024 * 1024;
 const TITLE_LIMIT = 200;
-const MESSAGE_LIMIT = 2000;
+const ERROR_LIMIT = 2000;
+/** Cap, in UTF-16 code units, on one message's text: a long reply fits whole. */
+const TEXT_LIMIT = 1024 * 1024;
 const OPEN_ARG_LIMIT = 2048;
 const OPEN_ARGS = 16;
 const ROLES: readonly OwnedChatMessage['role'][] = ['user', 'assistant', 'tool', 'summary'];
 const ERROR_CODES: readonly ChatReplyError['code'][] = ['unavailable', 'not_found', 'failed'];
 const CONTROLS = /[\x00-\x1f\x7f-\x9f]/;
+/** Every control character but the line feed and the tab, which a message keeps. */
+const TEXT_CONTROLS = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
 
 /** Read a request, as a Tool's chat command does from its standard input; null when it is not one. */
 export function parseChatRequest(input: string): ChatRequest | null {
@@ -85,7 +89,7 @@ export function parseChatReply(verb: ChatVerb, output: string): ChatReply | null
   if (record.error !== undefined) {
     const { code, message } = isRecord(record.error) ? record.error : {};
     if (!(ERROR_CODES as readonly unknown[]).includes(code)) return null;
-    const text = typeof message === 'string' ? sanitizeText(message, MESSAGE_LIMIT) : null;
+    const text = typeof message === 'string' ? sanitizeText(message, ERROR_LIMIT) : null;
     return { error: { code: code as ChatReplyError['code'], message: text ?? String(code) } };
   }
   if (verb === 'list') return Array.isArray(record.chats) ? { chats: record.chats.flatMap((chat) => ownedChat(chat) ?? []) } : null;
@@ -113,17 +117,19 @@ function ownedChat(value: unknown): OwnedChat | null {
 }
 
 function ownedMessage(value: unknown): OwnedChatMessage | null {
-  return isRecord(value) && (ROLES as readonly unknown[]).includes(value.role) && typeof value.text === 'string'
-    ? { role: value.role as OwnedChatMessage['role'], text: value.text }
-    : null;
+  if (!isRecord(value) || !(ROLES as readonly unknown[]).includes(value.role) || typeof value.text !== 'string') return null;
+  const text = value.text.replace(/\r\n?/g, '\n').replace(TEXT_CONTROLS, '');
+  // Never half a surrogate pair at the cut.
+  const cut = text.length <= TEXT_LIMIT ? text : text.slice(0, /[\ud800-\udbff]/.test(text[TEXT_LIMIT - 1]) ? TEXT_LIMIT - 1 : TEXT_LIMIT);
+  return cut.trim() ? { role: value.role as OwnedChatMessage['role'], text: cut } : null;
 }
 
 function validOpenArg(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= OPEN_ARG_LIMIT && !CONTROLS.test(value);
+  return typeof value === 'string' && withinBytes(value, OPEN_ARG_LIMIT) && !CONTROLS.test(value);
 }
 
 function parseJson(text: string): Record<string, unknown> | null {
-  if (text.length > CHAT_REPLY_LIMIT) return null;
+  if (!withinBytes(text, CHAT_REPLY_LIMIT)) return null;
   try {
     const value: unknown = JSON.parse(text);
     return isRecord(value) ? value : null;
