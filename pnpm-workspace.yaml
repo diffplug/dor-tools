@@ -14,3 +14,7 @@ overrides:
   # appearance while fixing GHSA-238p-pmpm-9mq7. The selector stops applying
   # when upstream's declared range no longer overlaps it; then remove the entry.
   "mermaid@11>katex@<0.18.2": 0.19.2
+  # MDXEditor 4 pins js-yaml 4.3.2, which its frontmatter editor uses to load a
+  # document's frontmatter. Fixes GHSA-2xrw-5p2q-h55j. The selector stops
+  # applying once MDXEditor depends on 4.3.3 or later; then remove the entry.
+  "@mdxeditor/editor@4>js-yaml@<4.3.3": 4.3.3
