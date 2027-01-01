@@ -12,7 +12,7 @@
  * it is sanitized and size-capped like OSC 9/99/777 (`docs/specs/alert.md`).
  */
 
-import { isRecord, sanitizeText } from './sanitize.js';
+import { isRecord, sanitizeText, withinBytes } from './sanitize.js';
 
 /** Cap, in UTF-8 bytes, on the whole payload before parsing. A tool's
  *  announcement is a handful of fields; anything larger is a mistake or an
@@ -24,13 +24,6 @@ const FIELD_LIMIT = 2048;
 const NAME_LIMIT = 200;
 /** Cap, in UTF-8 bytes, on `open`'s `slot`. */
 const SLOT_LIMIT = 256;
-
-const encoder = new TextEncoder();
-/** Whether `value` fits `limit` UTF-8 bytes; one past `limit` UTF-16 units
- *  cannot, so it is never encoded. */
-function withinBytes(value: string, limit: number): boolean {
-  return value.length <= limit && encoder.encode(value).length <= limit;
-}
 
 /** The environment variable a host gives a Tool's process its run's key in. */
 export const TOOL_KEY_ENV = 'DOR_TOOL_KEY';
@@ -123,12 +116,18 @@ export function validToolServePath(value: unknown): value is string {
  *  such as `t3`, and `id` is that owner's id for it. */
 export interface ToolChat { owner: string; id: string }
 
-const CHAT_OWNER = /^[a-z][a-z0-9]{0,31}$/;
-const CHAT_ID = /^[\w.:-]{1,256}$/;
+/** A chat owner's name: 1 to 32 lowercase letters and digits, starting with a letter. */
+export function validChatOwner(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z][a-z0-9]{0,31}$/.test(value);
+}
+
+/** An owner's id for a chat: 1 to 256 letters, digits, `_`, `.`, `:` and `-`. */
+export function validChatId(value: unknown): value is string {
+  return typeof value === 'string' && /^[\w.:-]{1,256}$/.test(value);
+}
 
 function validToolChat(value: unknown): value is ToolChat {
-  return isRecord(value) && typeof value.owner === 'string' && CHAT_OWNER.test(value.owner)
-    && typeof value.id === 'string' && CHAT_ID.test(value.id);
+  return isRecord(value) && validChatOwner(value.owner) && validChatId(value.id);
 }
 
 /** What the Tool's page is in now: its unsaved state, and the one chat it shows, if any. */
@@ -360,6 +359,7 @@ function base64url(text: string): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 /** The JSON a parameter value encodes, or undefined unless `base64url` writes
  *  exactly `value` for its text: padding, another alphabet, whitespace,
