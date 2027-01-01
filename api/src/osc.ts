@@ -123,12 +123,18 @@ export function validToolServePath(value: unknown): value is string {
  *  such as `t3`, and `id` is that owner's id for it. */
 export interface ToolChat { owner: string; id: string }
 
-const CHAT_OWNER = /^[a-z][a-z0-9]{0,31}$/;
-const CHAT_ID = /^[\w.:-]{1,256}$/;
+/** A chat owner's name: 1 to 32 lowercase letters and digits, starting with a letter. */
+export function validChatOwner(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z][a-z0-9]{0,31}$/.test(value);
+}
+
+/** An owner's id for a chat: 1 to 256 letters, digits, `_`, `.`, `:` and `-`. */
+export function validChatId(value: unknown): value is string {
+  return typeof value === 'string' && /^[\w.:-]{1,256}$/.test(value);
+}
 
 function validToolChat(value: unknown): value is ToolChat {
-  return isRecord(value) && typeof value.owner === 'string' && CHAT_OWNER.test(value.owner)
-    && typeof value.id === 'string' && CHAT_ID.test(value.id);
+  return isRecord(value) && validChatOwner(value.owner) && validChatId(value.id);
 }
 
 /** What the Tool's page is in now: its unsaved state, and the one chat it shows, if any. */

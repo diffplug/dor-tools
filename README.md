@@ -106,6 +106,21 @@ A Tool tells Dormouse things while it runs by writing short escape sequences to 
 
 The scaffold's `announceTool` and `tellHost` write them for you, encoded by [`@dor-tools/api`](https://www.npmjs.com/package/@dor-tools/api). A Tool that is not written in JavaScript, or that brings its own server, can use `@dor-tools/api` alone, or write the same bytes from any language.
 
+### Owning chats
+
+A Tool that shows an agent coordinator's chats can let `dor chat` list, read, open, and fork them beside Claude Code's and Codex's. Give its entry a `chats` with the owner's name and a command that answers one JSON request on its standard input ([`PROTOCOL.md`](PROTOCOL.md#chat-owners)):
+
+```yaml
+tools:
+  ttt:
+    run: [node, $HERE/bin/ttt.mjs, pane, $ARGS]
+    chats:
+      owner: t3
+      run: [node, $HERE/bin/ttt.mjs, chats]
+```
+
+`dor chat list` runs every owner's command without asking, so Dormouse reads `chats` only from your user file and the Tools it imports. `dor chat open` starts the Tool with the arguments each chat names, unless a pane already shows it.
+
 `dor skill tools` prints the full guide, with every sequence and the loop for changing a running Tool. It is written for a coding agent.
 
 [`PROTOCOL.md`](PROTOCOL.md) is the protocol itself, for a terminal that wants to host Tools and for a Tool written without these packages.

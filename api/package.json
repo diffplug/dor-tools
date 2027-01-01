@@ -15,6 +15,10 @@
     "./osc": {
       "types": "./dist/osc.d.ts",
       "default": "./dist/osc.js"
+    },
+    "./chats": {
+      "types": "./dist/chats.d.ts",
+      "default": "./dist/chats.js"
     }
   },
   "files": [

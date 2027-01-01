@@ -48,6 +48,7 @@ A host may leave out only what a Tool cannot notice:
 | `files` | show the user what the Tool has open, with actions such as copying a path; a host that shows nothing has left nothing out |
 | `open` with `place: "preview"` | reuse one preview pane; a host without one opens the file as any other |
 | `open` with a `slot` | keep a preview pane for each `slot`, and replace a Tool shown in that pane when it names its own `slot`; a host with one preview pane uses it for every `slot`, and opens such a target in another pane |
+| a chat command | list and read the Tool's chats among its own, and open one in the Tool; a host that never runs it has left nothing out |
 
 ## The run's key
 
@@ -314,6 +315,41 @@ sequenceDiagram
   A->>H: OSC 367: serve
   H->>A: HTTP GET: the page, rehydrate carries the state a.md left
 ```
+
+## Chat owners
+
+A Tool that shows an agent coordinator's chats, such as T3 Code's threads, can **own** them: its host then lists and reads them beside its own, and opens one in the Tool. The Tool answers through a **chat command**, apart from its page, which the host runs once per request:
+
+| Host → chat command | Chat command → host |
+| - | - |
+| `{"v":1,"verb":"list","all":false}` | `{"v":1,"chats":[<chat>, …]}` |
+| `{"v":1,"verb":"show","id":"thread-1"}` | `{"v":1,"chat":<chat>}`, or `{"v":1,"chat":null}` when it has none by that id |
+| `{"v":1,"verb":"read","id":"thread-1"}` | `{"v":1,"chat":<chat>,"messages":[{"role":"user","text":"…"}, …]}` |
+| `{"v":1,"verb":"fork","id":"thread-1"}` | `{"v":1,"chat":<the new chat>}` |
+| any | `{"v":1,"error":{"code":"unavailable","message":"T3 Code is not running"}}` |
+
+- **The host writes the request to the command's standard input and closes it, and reads one JSON object from its standard output** once it exits 0, at most 64 MiB. It reads anything else, or a nonzero exit, as a failure. The command writes nothing else to standard output; what it writes to standard error is its own.
+- **The command runs with the user's environment but never a `DOR_TOOL_KEY`**, outside any terminal, and is no run of the Tool. How a host learns of it is as much its own as [declaring a Tool](#not-in-10); Dormouse reads `chats` in the Tool's `dormouse.yml` entry.
+- **The owner's name** follows [`state`](#state)'s `chat.owner`, and each id its `chat.id`. A host names a chat by the two, as Dormouse's `chat:t3_thread-1`. A host keeps its own owners' names, and ignores a Tool that declares a name already taken.
+- `list` answers every chat a person started, and with `all: true`, those other agents started too. `show`, `read`, and `fork` name one by `id`. **`fork` alone changes anything**: it makes a new branch of the chat and answers it. A host asks it only when its user does.
+- `read`'s messages are oldest first. `role` is `user`, `assistant`, `tool` (one line per tool call), or `summary` (a recap of what came before); a host drops any other.
+- An error's `code` is `unavailable` (what the Tool reaches is not running), `not_found`, or `failed`, and its `message` is for the user. A host lists the other owners' chats without an owner that cannot answer.
+- A host may give up on a command that has not answered. Dormouse waits 30 seconds.
+
+A `<chat>`:
+
+| Field | Type | Meaning |
+| - | - | - |
+| `id` | string | the owner's id for it |
+| `title` | string or null | what the user or the agent called it; a host bounds it and drops control characters |
+| `cwd` | string or null | the absolute local folder it works in, by the rule of [`open`](#open)'s `path` |
+| `updated` | string | when it last changed, as ISO 8601 |
+| `parent` | string or null | the id of the chat that started it |
+| `subagent` | boolean | another agent started it; default `false` |
+| `open` | array of strings | the arguments that start the Tool on this chat: at most 16, each at most 2,048 bytes with no control character |
+
+- **A host drops an invalid chat or message alone**, and treats every field as untrusted text, as it does a [message](#what-a-host-does-with-them).
+- **To open a chat, the host shows the pane whose [`state`](#state) names it, else starts the Tool with the chat's `open`.** Those arguments go to the Tool as any user's would: they grant nothing.
 
 ## Not in 1.0
 
