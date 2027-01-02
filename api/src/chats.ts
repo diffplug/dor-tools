@@ -10,7 +10,7 @@
  */
 
 import { validChatId, validChatOwner, validToolOpenPath } from './osc.js';
-import { isRecord, sanitizeText, withinBytes } from './sanitize.js';
+import { CONTROLS, isRecord, sanitizeText, withinBytes } from './sanitize.js';
 
 export { validChatId, validChatOwner };
 
@@ -70,7 +70,6 @@ const OPEN_ARG_LIMIT = 2048;
 const OPEN_ARGS = 16;
 const ROLES: readonly OwnedChatMessage['role'][] = ['user', 'assistant', 'tool', 'summary'];
 const ERROR_CODES: readonly ChatReplyError['code'][] = ['unavailable', 'not_found', 'failed'];
-const CONTROLS = /[\x00-\x1f\x7f-\x9f]/;
 /** Every control character but the line feed and the tab, which a message keeps. */
 const TEXT_CONTROLS = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
 

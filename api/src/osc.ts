@@ -12,7 +12,7 @@
  * it is sanitized and size-capped like OSC 9/99/777 (`docs/specs/alert.md`).
  */
 
-import { isRecord, sanitizeText, withinBytes } from './sanitize.js';
+import { CONTROLS, isRecord, sanitizeText, withinBytes } from './sanitize.js';
 
 /** Cap, in UTF-8 bytes, on the whole payload before parsing. A tool's
  *  announcement is a handful of fields; anything larger is a mistake or an
@@ -170,9 +170,6 @@ export interface ToolOpen {
    *  preview pane ignores it, as it does on another `place`. */
   slot?: string;
 }
-
-/** C0, DEL, and C1 controls. */
-const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/;
 
 export function validToolFragment(value: unknown): value is string {
   return typeof value === 'string' && withinBytes(value, FIELD_LIMIT) && !CONTROLS.test(value);

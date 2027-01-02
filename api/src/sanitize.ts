@@ -6,6 +6,9 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** C0, DEL, and C1 controls. */
+export const CONTROLS = /[\x00-\x1f\x7f-\x9f]/;
+
 /** Collapse control characters and runs of whitespace, trim, then clamp by
  * code point, so a truncation cannot split a surrogate pair. Returns null when
  * nothing survives. */
