@@ -117,6 +117,8 @@ tools:
     chats:
       owner: t3
       run: [node, $HERE/bin/ttt.mjs, chats]
+      # The marks T3 Code's Claude and Codex sessions record, so dor chat lists each once, as T3's.
+      sessions: { claude: t3-code, codex: T3 Code }
 ```
 
 `dor chat list` runs every owner's command without asking, so Dormouse reads `chats` only from your user file and the Tools it imports. `dor chat open` starts the Tool with the arguments each chat names, unless a pane already shows it.

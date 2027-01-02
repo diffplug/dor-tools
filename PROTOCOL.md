@@ -334,6 +334,7 @@ A Tool that shows an agent coordinator's chats, such as T3 Code's threads, can *
 - `list` answers every chat a person started, and with `all: true`, those other agents started too. `show`, `read`, and `fork` name one by `id`. **`fork` alone changes anything**: it makes a new branch of the chat and answers it. A host asks it only when its user does.
 - `read`'s messages are oldest first. `role` is `user`, `assistant`, `tool` (one line per tool call), or `summary` (a recap of what came before); a host drops any other. A message's `text` keeps its line breaks and tabs; a host drops its other control characters, reads a carriage return as a line break, and may cut one past a million characters.
 - An error's `code` is `unavailable` (what the Tool reaches is not running), `not_found`, or `failed`, and its `message` is for the user. A host lists the other owners' chats without an owner that cannot answer.
+- A coordinator that runs other agents leaves their sessions behind too, and a host that lists those agents' chats would list each twice. **A host that lists an agent's own sessions leaves out the ones the Tool says its coordinator started**, by the mark each records: Claude Code's `entrypoint`, Codex's `originator`. It does so even while the Tool cannot answer, since the coordinator resumes them once it can, and a second program resuming one meanwhile would make two writers. Dormouse reads them in `chats.sessions`.
 - A host may give up on a command that has not answered. Dormouse waits 30 seconds.
 
 A `<chat>`:
