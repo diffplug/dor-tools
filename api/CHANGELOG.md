@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and the 
 - `state` gains an optional `chat`: the one chat the Tool's page shows, by the program that drives it and that program's id for it, such as `{"v": 1, "dirty": false, "chat": {"owner": "t3", "id": "<thread>"}}`. A host can then count the Tool's pane as showing that chat. Each `state` replaces the last whole, so one without `chat` shows none. A host that does not know the field ignores it. `dirty` also covers work not yet sent, such as a typed prompt.
 - `@dor-tools/api`: `ToolState` and `stateSequence` carry `chat`, `parseToolState` reads it, and `ToolChat` names its shape.
 - Chat owners: a Tool can own chats through a chat command, apart from its page, that answers one JSON request (`list`, `show`, `read`, or `fork`) on its standard input with one reply on its standard output. A host lists and reads them among its own, and opens one by starting the Tool with the arguments the chat names. A host that never runs it has left nothing out.
+- Chat owners: a host that lists an agent's own sessions, such as Claude Code's or Codex's, leaves out the ones a Tool says its coordinator started, by the mark each records, so it lists each chat once, as the Tool's.
 - `@dor-tools/api/chats`: `parseChatRequest` for a Tool's command, `parseChatReply` for a host, and the `ChatRequest`, `ChatReply`, `OwnedChat`, and `OwnedChatMessage` shapes. `validChatOwner` and `validChatId` check the names `state`'s `chat` uses too.
 
 ## [1.1.0] - 2026-12-15
